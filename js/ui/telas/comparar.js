@@ -40,7 +40,8 @@ export async function telaComparar(container) {
 
   function desenharControles() {
     esvaziar(controles);
-    const grupo = criar('fieldset', { class: 'grupo-carreiras' }, criar('legend', {}, 'Carreiras a comparar'));
+    // M5: a cor da carreira só aparece onde o gráfico a usa (composição); no custo médio o gráfico é por cenário, sem cor de carreira
+    const grupo = criar('fieldset', { class: `grupo-carreiras${cp.visao === 'composicao' ? '' : ' sem-cor'}`, id: 'grupo-carreiras' }, criar('legend', {}, 'Carreiras a comparar'));
     estudo.carreiras.forEach((c, i) => {
       const ck = campo({
         rotulo: c.nome, tipo: 'caixa', valor: cp.escolhidas.has(c.id), classe: 'campo-caixa-linha',
@@ -74,7 +75,7 @@ export async function telaComparar(container) {
     const sels = ids.map((id) => {
       const car = res.carreiras.find((c) => c.id === id);
       const cen = car.cenarios.find((c) => c.papel === cp.papel);
-      return { id, nome: car.nome, cen, atual: car.cenarios.find((c) => c.papel === 'atual'), proposta: car.cenarios.find((c) => c.papel === 'proposta') };
+      return { id, nome: car.nome, indice: estudo.carreiras.findIndex((c) => c.id === id), cen, atual: car.cenarios.find((c) => c.papel === 'atual'), proposta: car.cenarios.find((c) => c.papel === 'proposta') };
     });
     const semCenario = sels.filter((s) => !s.cen);
     if (semCenario.length) {
@@ -100,6 +101,7 @@ export async function telaComparar(container) {
       ativa: cp.visao,
       aoTrocar: (id, painel) => {
         cp.visao = id;
+        document.getElementById('grupo-carreiras')?.classList.toggle('sem-cor', id !== 'composicao');
         limpa();
         if (id === 'composicao') composicao(painel, res, validas);
         else medio(painel, res, validas);

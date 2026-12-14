@@ -143,7 +143,9 @@ export async function lerArquivoBase(arquivo, { lerAba = null } = {}) {
     if (!pre.ok) return vazio('xlsx', [erro('ARQUIVO_RECUSADO', pre.mensagem)]);
     if (!lerAba) return vazio('xlsx', [erro('ARQUIVO_RECUSADO', 'A leitura de planilhas XLSX não está disponível.')]);
     let matriz;
-    try { matriz = await lerAba(arquivo); } catch { return vazio('xlsx', [erro('ARQUIVO_RECUSADO', 'Não foi possível ler a planilha XLSX. Confira se o arquivo não está corrompido ou protegido por senha.')]); }
+    try { matriz = await lerAba(arquivo); } catch (e) {
+      if (e?.name === 'ErroTempoLimite') return vazio('xlsx', [erro('ARQUIVO_RECUSADO', e.message)]); // R4: mensagem própria
+      return vazio('xlsx', [erro('ARQUIVO_RECUSADO', 'Não foi possível ler a planilha XLSX. Confira se o arquivo não está corrompido ou protegido por senha.')]); }
     const l = linhasDeXlsx(matriz);
     const lim = limitar(l);
     return { formato: 'xlsx', cabecalho: l.cabecalho, linhas: lim.linhas, numerosLinha: lim.numerosLinha, erros: lim.erros };

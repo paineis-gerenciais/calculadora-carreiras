@@ -34,18 +34,23 @@ export function mesCurto(mes) {
 
 const FIC = (ficticio) => (ficticio ? ' Dados fictícios.' : '');
 
-/** Marca de vigência: categoria do exercício que contém o início da vigência da primeira proposta, se houver. */
+/**
+ * Marca de vigência (M1): o eixo é anual, então a marca fica SOBRE a categoria do exercício em que a vigência começa
+ * (o exercício inteiro é o ponto do ano). `categoria` é o índice desse exercício; o texto diz o mês exato ("vigência
+ * jul/2027"), que é o que separa uma vigência de janeiro de uma de meio de ano. Vigência depois do horizonte: sem marca.
+ */
 export function marcaDeVigencia(res, sels) {
   const proposta = sels.find((c) => c.papel === 'proposta');
   if (!proposta) return [];
   const idx = res.exercicios.findIndex((ex) => res.meses.slice(ex.inicio, ex.fim + 1).some((m) => m >= proposta.inicioVigencia));
-  return idx < 0 ? [] : [{ tipo: 'vigencia', categoria: idx, texto: `vigência ${mesCurto(proposta.inicioVigencia)}` }];
+  if (idx < 0) return [];
+  return [{ tipo: 'vigencia', categoria: idx, texto: `vigência ${mesCurto(proposta.inicioVigencia)}` }];
 }
 
 /** Custo anual por cenário (visão "Custo por exercício"). `sels`: cenários do resultado com `estilo`. */
 export function specCusto(res, sels, ficticio) {
   const categorias = res.exercicios.map(rotuloExercicio);
-  const series = sels.map((c) => ({ nome: c.nome, valores: porExercicio(c.mensal.total, res).map((x) => x.valor), estilo: estiloDoCenario(c.estilo) }));
+  const series = sels.map((c) => ({ nome: c.nome, valores: porExercicio(c.mensal.total, res).map((x) => x.valor), estilo: estiloDoCenario(c.estilo), rotuloDireto: true }));
   const fim = res.exercicios.length - 1;
   const texto = `Custo anual por cenário, ${res.exercicios[0].ano} a ${res.exercicios[fim].ano}, em R$ milhões. ${series.map((s) => `${s.nome} em ${res.exercicios[fim].ano}: ${milhoes(s.valores[fim])}`).join('; ')}. O eixo não começa em zero.${FIC(ficticio)}`;
   return {
@@ -66,7 +71,7 @@ export function dadosImpacto(res, props, atuais) {
 export function specImpacto(res, dados, ficticio) {
   const series = [];
   dados.forEach((d, k) => {
-    series.push({ nome: `${d.p.nome}: diferença anual`, valores: d.anual, tipo: 'bar', padrao: k > 0, estilo: estiloDoCenario(d.p.estilo) });
+    series.push({ nome: `${d.p.nome}: diferença anual`, valores: d.anual, tipo: 'bar', padrao: k > 0, rotuloValor: true, estilo: estiloDoCenario(d.p.estilo) });
   });
   // Acumulado: linha na cor `ink` (as barras usam a cor da proposta), marcador próprio por proposta e valor final rotulado.
   const marcadoresAcumulado = [{ marcador: 'circle', tracejado: [] }, { marcador: 'triangle', tracejado: [8, 4] }, { marcador: 'rectRot', tracejado: [2, 3] }];
@@ -125,7 +130,7 @@ export function specMensal(res, sels, ficticio) {
 /** Composição do custo por carreira, empilhado (tela Comparar). `validas`: [{ id, nome, cen }]. */
 export function seriesComposicao(validas, res) {
   return validas.map((s, i) => ({
-    nome: s.nome, valores: porExercicio(s.cen.mensal.total, res).map((x) => x.valor), cor: CORES_CARREIRA[i % CORES_CARREIRA.length], tipo: 'bar', padrao: i >= 3,
+    nome: s.nome, valores: porExercicio(s.cen.mensal.total, res).map((x) => x.valor), cor: CORES_CARREIRA[(s.indice ?? i) % CORES_CARREIRA.length], tipo: 'bar', padrao: (s.indice ?? i) % CORES_CARREIRA.length >= 3,
   }));
 }
 
@@ -172,6 +177,6 @@ export function specEvolucao(ev, rotValor, ficticio) {
   const textoAlternativo = `${rotValor} de ${reais(ini)} em ${ev.meses[0]} (${rot[0]}) a ${reais(fim)} em ${ev.meses[n - 1]} (${rot[n - 1]}).${FIC(ficticio)}`;
   return {
     tipo: 'degraus', categorias: ev.meses, series: [{ nome: rotValor, valores: ev.valorEsperado, estilo: { cor: '--serie-p1', marcador: 'circle', tracejado: [] } }],
-    divisor: 100, prefixo: 'R$ ', comecaEmZero: false, tituloEixo: 'R$ por mês', textoAlternativo, rotulosDegrau,
+    divisor: 100, prefixo: 'R$ ', comecaEmZero: false, tituloEixo: 'R$ por mês (o eixo não começa em zero)', textoAlternativo: `${textoAlternativo} O eixo não começa em zero.`, rotulosDegrau,
   };
 }

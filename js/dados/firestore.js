@@ -10,7 +10,7 @@ import {
 import config, { PRODUCAO_CONFIGURADA } from './config.js';
 import { escolherAmbiente } from './ambiente.js';
 import {
-  ErroIntegridade, ErroTamanho, ID_RE, MAX_CARREIRAS, MAX_PARTES_POR_CARREIRA, conferirConteudo, conferirPartesDoCabecalho, dividirBase, lerRegistroDasPartes, montarConteudo, nomeParte, novoId,
+  ErroIntegridade, ErroTamanho, ID_RE, MAX_CARREIRAS, MAX_PARTES_POR_CARREIRA, MAX_PARTES_TOTAL, conferirConteudo, conferirPartesDoCabecalho, dividirBase, lerRegistroDasPartes, montarConteudo, nomeParte, novoId,
 } from './serializacao.js';
 
 export { classificarErro } from './erros.js';
@@ -111,11 +111,13 @@ export async function abrirEstudo(id) {
   for (const [carreiraId, n] of partesCab) {
     for (let nn = 1; nn <= n; nn++) pedidos.push({ rotulo: `parte ${nn} da carreira ${carreiraId}`, nome: nomeParte(carreiraId, nn), carreiraId, ref: registro[carreiraId][nn - 1] });
   }
-  const lidos = await Promise.all(pedidos.map(async (p) => {
+  // Em sequência, parando na primeira falha (R8): um cabeçalho adulterado não dispara leituras em paralelo.
+  const lidos = [];
+  for (const p of pedidos) {
     const s = await getDoc(refCont(id, p.nome));
     if (!s.exists()) throw new ErroIntegridade(`${p.rotulo}: documento ausente.`);
-    return { ...p, texto: await conferirConteudo(s.data(), p.ref.revisao, p.rotulo, p.ref.sha256) };
-  }));
+    lidos.push({ ...p, texto: await conferirConteudo(s.data(), p.ref.revisao, p.rotulo, p.ref.sha256) });
+  }
   const partes = {};
   for (const l of lidos) (partes[l.carreiraId] ??= []).push(l.texto);
   return { cabecalho, definicao, partes, registro };
@@ -151,6 +153,8 @@ async function gravarEstudo({ id, revisaoAtual, nome, tipoDados, definicaoTexto,
     for (let nn = textos.length + 1; nn <= (partesAntigas[carreiraId] ?? 0); nn++) exclusoes.push(nomeParte(carreiraId, nn));
   }
   if (Object.keys(partes).length > MAX_CARREIRAS) throw new ErroTamanho(`O estudo aceita até ${MAX_CARREIRAS} carreiras com base.`);
+  const somaPartes = Object.values(partes).reduce((s, n) => s + n, 0);
+  if (somaPartes > MAX_PARTES_TOTAL) throw new ErroTamanho(`A base de todas as carreiras precisaria de ${somaPartes} partes; o limite é ${MAX_PARTES_TOTAL} no total. Reduza a base.`);
   if (2 + novos.length + exclusoes.length > MAX_ESCRITAS_POR_LOTE) throw new ErroTamanho('Gravação grande demais para um lote.');
 
   const resumo = { carreiras: contagens.carreiras, linhas_base: contagens.linhas_base, servidores: contagens.servidores, partes };

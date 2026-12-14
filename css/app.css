@@ -308,3 +308,13 @@ html.modo-reuniao .menu, html.modo-reuniao .barra-estudo, html.modo-reuniao .edi
 @media (min-width: 860px) { html.modo-reuniao .corpo { grid-template-columns: minmax(0, 1fr); } }
 
 .cartao > h2 { margin-bottom: var(--space-2); }
+
+/* Ajustes visuais da v1.1 (#39) */
+.legenda-tabela { font-weight: 600; color: var(--ink); margin: 0; padding: var(--space-2) 0; overflow-wrap: anywhere; }
+.tabela-com-legenda { min-width: 0; }
+.tabela-longa tbody th { background: var(--surface); white-space: nowrap; } /* B5/B6: "2027-01" numa linha só; sem faixa colorida na linha cortada pela rolagem */
+.grupo-carreiras.sem-cor .faixa-cor { display: none; } /* M5: no custo médio o gráfico é por cenário, não por carreira */
+@media (max-width: 600px) {
+  .abas { flex-wrap: nowrap; overflow-x: auto; } /* B5: abas numa linha só, com rolagem horizontal */
+  .aba { white-space: nowrap; flex: none; }
+}

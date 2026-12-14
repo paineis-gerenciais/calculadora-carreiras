@@ -270,7 +270,7 @@ export async function telaEstudos(container, ctx) {
     const r = await carregarLista();
     esvaziar(area);
     if (!r.ok) {
-      area.append(vazio(r.tipo === 'sem_banco' ? 'Banco de dados indisponível' : 'Não foi possível carregar os estudos', r.mensagem,
+      area.append(faixa('erro', criar('strong', {}, r.tipo === 'sem_banco' ? 'Banco de dados indisponível.' : 'Não foi possível carregar os estudos.'), ' ', r.mensagem, ' ',
         botao('Tentar de novo', { aoClicar: recarregar })));
       return;
     }
