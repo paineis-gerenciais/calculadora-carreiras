@@ -32,6 +32,9 @@ function mesEAno(data) {
   return maiuscula(data.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }));
 }
 
+/** N4: espaço sem quebra (U+00A0) entre "R$" e o número e entre o número e "mi", para o título não quebrar no meio do valor. */
+const valorSemQuebra = (t) => t.replace(/R\$ (?=\d)/g, 'R$\u00a0').replace(/(\d) mi\b/g, '$1\u00a0mi');
+
 /** Texto de impacto em milhões, sem sinal ("R$ 3,5 mi"). */
 const mi = (centavos) => milhoes(Math.abs(centavos));
 
@@ -99,7 +102,7 @@ class Construtor {
     this.logo(slide, 'esquerda');
     this.logo(slide, 'direita');
     slide.addShape(this.pptx.ShapeType.rect, { x: MARGEM, y: 1.05, w: LARGURA_UTIL, h: 0.04, fill: { color: COR.accent }, line: { color: COR.accent, width: 0 } });
-    if (!capa) slide.addText(abreviar(titulo, 118), { placeholder: 'titulo', lang: 'pt-BR' });
+    if (!capa) slide.addText(valorSemQuebra(abreviar(titulo, 118)), { placeholder: 'titulo', lang: 'pt-BR' });
     this.texto(slide, abreviar(nota, 165), { x: MARGEM, y: 6.75, w: 7.7, h: 0.5, fontSize: 12, color: COR.inkSoft, valign: 'middle' });
     this.selo(slide);
     this.texto(slide, String(this.n), { x: 12.0, y: 6.75, w: 0.83, h: 0.5, fontSize: 12, color: COR.inkSoft, align: 'right', valign: 'middle' });

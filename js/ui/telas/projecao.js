@@ -194,18 +194,40 @@ export async function telaProjecao(container, ctx) {
       desenharGrafico(graf, specCusto(resultado, sels, ficticio()))
         .then((g) => limparPainel.push(g));
       const valores = sels.map((c) => porExercicio(c.mensal.total, resultado));
+      // M6: diferença, acumulado e diferença % por proposta, os mesmos valores da aba "Impacto incremental" (dadosImpacto)
+      const props = sels.filter((c) => c.papel === 'proposta');
+      const atuais = exAtual.map((x) => x.valor);
+      const dadosProp = new Map(dadosImpacto(resultado, props, atuais).map((d) => [d.p.id, d]));
+      const fim = resultado.exercicios.length - 1;
+      const colunas = [{ texto: 'Exercício' }, { texto: 'Meses', num: true }];
+      sels.forEach((c) => {
+        colunas.push({ texto: c.nome, num: true });
+        if (dadosProp.has(c.id)) colunas.push({ texto: `${c.nome}: diferença`, num: true }, { texto: `${c.nome}: acumulado`, num: true }, { texto: `${c.nome}: diferença %`, num: true });
+      });
       const linhas = resultado.exercicios.map((ex, i) => {
-        const proposta = sels.find((c) => c.papel === 'proposta');
+        const proposta = props[0];
         const notaMeses = proposta && !ex.anteriorVigencia && res.exercicios.findIndex((x) => !x.anteriorVigencia) === i && mesesComImpacto(resultado, ex, proposta) < ex.meses
           ? `${ex.meses} (${mesesComImpacto(resultado, ex, proposta)} com impacto)` : String(ex.meses);
-        return [String(ex.ano), notaMeses, ...valores.map((v) => reais(v[i].valor))];
+        const celulas = [String(ex.ano), notaMeses];
+        sels.forEach((c, k) => {
+          celulas.push(reais(valores[k][i].valor));
+          const d = dadosProp.get(c.id);
+          if (d) celulas.push(reais(d.anual[i]), reais(d.acum[i]), percentual(d.pct[i]));
+        });
+        return celulas;
       });
-      linhas.push({ celulas: ['Total', String(soma(resultado.exercicios.map((x) => x.meses))), ...valores.map((v) => reais(soma(v.map((x) => x.valor))))], total: true });
+      const totalCelulas = ['Total', String(soma(resultado.exercicios.map((x) => x.meses)))];
+      sels.forEach((c, k) => {
+        totalCelulas.push(reais(soma(valores[k].map((x) => x.valor))));
+        const d = dadosProp.get(c.id);
+        if (d) totalCelulas.push(reais(soma(d.anual)), reais(d.acum[fim]), percentual(relativo(soma(d.anual), soma(atuais))));
+      });
+      linhas.push({ celulas: totalCelulas, total: true });
       painel.append(secao('Custo por exercício', criar('div', { class: 'duas' }, graf, tabela({
         legenda: legendaFic('Custo anual (R$)'),
-        colunas: [{ texto: 'Exercício' }, { texto: 'Meses', num: true }, ...sels.map((c) => ({ texto: c.nome, num: true }))],
+        colunas,
         linhas,
-      })), criar('p', { class: 'small muted' }, '"Meses" mostra os meses calculados e, no exercício da vigência, os meses com impacto: nada é anualizado em silêncio. Antes da vigência, atual e proposta são iguais.')));
+      })), criar('p', { class: 'small muted' }, '"Diferença" é a proposta menos o atual, com a mesma revisão geral nos dois; "n/d" quando o custo atual é zero. "Meses" mostra os meses calculados e, no exercício da vigência, os meses com impacto: nada é anualizado em silêncio. Antes da vigência, atual e proposta são iguais.')));
     }
 
     function visaoImpacto(painel, resultado, props, exAt) {

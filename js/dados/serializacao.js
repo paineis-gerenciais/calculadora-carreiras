@@ -3,6 +3,11 @@
 export const LIMITE_PARTE_BYTES = 700000;
 export const MAX_PARTES_POR_CARREIRA = 99;
 export const MAX_CARREIRAS = 20;
+// Teto da SOMA das partes de todas as carreiras do estudo (R8), aplicado pelo app ao abrir e ao gravar (as regras
+// continuam aceitando 20 x 99). Base: arquivo de até 2 MB e 5.000 linhas por carreira (LIMITES) cabem em 1 a 3 partes de
+// 700.000 bytes; 40 = 20 carreiras x 2 partes, com folga. Com 40, abrir faz no máximo 42 leituras e excluir cabe num lote
+// só (2 + 40 operações, R9). O teto por carreira da v2 (N = 6, ADR 0002, 1.4) é outro assunto e não se aplica à v1.1.
+export const MAX_PARTES_TOTAL = 40;
 export const ID_RE = /^[a-z0-9]{12}$/;
 
 const codificador = new TextEncoder();
@@ -89,6 +94,8 @@ export function conferirPartesDoCabecalho(resumo) {
       throw invalido(`número de partes da base deve ficar entre 1 e ${MAX_PARTES_POR_CARREIRA}`);
     }
   }
+  const soma = itens.reduce((s, [, n]) => s + n, 0);
+  if (soma > MAX_PARTES_TOTAL) throw invalido(`a base teria ${soma} partes; o limite é ${MAX_PARTES_TOTAL} no total. O estudo não foi aberto`);
   return itens;
 }
 

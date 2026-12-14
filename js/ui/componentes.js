@@ -204,10 +204,15 @@ export function tabela({ legenda, legendaVisivel = true, colunas, linhas, cabeca
     });
     return criar('tr', { class: [linha.total ? 'total' : '', linha.classe ?? ''].join(' ').trim() || null }, celulas);
   });
+  // B5: com rolagem, a legenda visível fica FORA da área rolável (não é cortada em telas estreitas); a <caption> continua na
+  // tabela, só para leitores de tela.
+  const fora = rolagem && legendaVisivel && typeof legenda === 'string';
   const t = criar('table', { class: classe },
-    criar('caption', { class: legendaVisivel ? null : 'so-leitor' }, legenda),
+    criar('caption', { class: legendaVisivel && !fora ? null : 'so-leitor' }, legenda),
     criar('thead', {}, cab), criar('tbody', {}, corpo));
-  return rolagem ? criar('div', { class: classe.includes('tabela-longa') ? 'rolagem rolagem-alta' : 'rolagem', tabindex: '0', role: 'region', 'aria-label': typeof legenda === 'string' ? legenda : 'Tabela' }, t) : t;
+  if (!rolagem) return t;
+  const rol = criar('div', { class: classe.includes('tabela-longa') ? 'rolagem rolagem-alta' : 'rolagem', tabindex: '0', role: 'region', 'aria-label': typeof legenda === 'string' ? legenda : 'Tabela' }, t);
+  return fora ? criar('div', { class: 'tabela-com-legenda' }, criar('p', { class: 'legenda-tabela', 'aria-hidden': 'true' }, legenda), rol) : rol;
 }
 
 // ----------------------------------------------------------------------------- abas

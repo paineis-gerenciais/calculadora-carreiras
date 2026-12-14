@@ -182,20 +182,20 @@ export function telaEvolucao(container) {
       porAno.set(ano, x);
     });
     saida.append(secao('Por exercício', tabela({
-      legenda: 'Evolução por exercício',
+      legenda: 'Evolução por exercício', legendaVisivel: false,
       colunas: [{ texto: 'Exercício' }, { texto: 'Meses', num: true }, { texto: `${rotPos} ao fim` }, { texto: `${rotValor} ao fim`, num: true }, { texto: 'Soma no exercício', num: true }],
       linhas: [...porAno.values()].map((x) => [x.ano, String(x.meses), rot[x.ultimo], reais(res.valorEsperado[x.ultimo]), reais(x.soma)]),
     })));
 
     saida.append(secao('Mês a mês', tabela({
-      legenda: 'Evolução mês a mês',
+      legenda: 'Evolução mês a mês', legendaVisivel: false,
       colunas: [{ texto: 'Mês' }, { texto: rotPos }, { texto: rotValor, num: true }],
       linhas: res.meses.map((m, i) => [m, rot[i], reais(res.valorEsperado[i])]),
       classe: 'tabela-longa',
     })));
 
     saida.append(secao('Mudanças de posição', res.eventos.length ? tabela({
-      legenda: 'Eventos de trilha',
+      legenda: 'Eventos de trilha', legendaVisivel: false,
       colunas: [{ texto: 'Mês' }, { texto: 'Trilha' }, { texto: 'De' }, { texto: 'Para' }, { texto: 'Efeito' }],
       linhas: res.eventos.map((e) => [e.mes, e.trilha, `${e.de.eixo1}-${e.de.eixo2}`, `${e.para.eixo1}-${e.para.eixo2}`, EFEITO[e.efeito] ?? e.efeito]),
       cabecalhoLinha: false,
