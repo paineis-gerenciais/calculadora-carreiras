@@ -5,7 +5,8 @@
   "licenca": "Apache-2.0",
   "arquivos": [
     "package/firebase-app.js",
-    "package/firebase-firestore.js"
+    "package/firebase-firestore.js",
+    "package/firebase-auth.js"
   ],
-  "alteracao": "firebase-firestore.js: from\"https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js\" -> from\"./firebase-app.js\" (única ocorrência); firebase-app.js sem alteração"
+  "alteracao": "firebase-firestore.js e firebase-auth.js: from\"https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js\" -> from\"./firebase-app.js\" (única ocorrência em cada); firebase-app.js sem alteração"
 }

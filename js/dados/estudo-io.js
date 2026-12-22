@@ -17,6 +17,11 @@ function quantidadeDe(colunas, linha) {
   return typeof q === 'number' && Number.isSafeInteger(q) && q > 0 ? q : 1;
 }
 
+/** Beneficiários e linhas da base de inativos (coluna `quantidade`; vazio = 1). */
+export function contarBaseInativos(base) {
+  return contarBase(base ?? { colunas: [], linhas: [] });
+}
+
 export function contarBase(base) {
   const linhas = Array.isArray(base?.linhas) ? base.linhas : [];
   let servidores = 0;
@@ -43,8 +48,13 @@ export async function registrarPartes(carreiraId, base, revisao) {
  * Devolve { definicaoTexto, bases, contagens, registro }. A definição segue o serializador canônico (o mesmo da
  * impressão digital), com a base de cada carreira trocada por { partes, linhas, servidores, registro }.
  */
-export async function separarEstudo(estudo, { partesAntigas = {}, idsBaseAlterada = new Set(), registroAntigo = {}, revisaoNova = 1 } = {}) {
+export async function separarEstudo(estudo, {
+  partesAntigas = {}, idsBaseAlterada = new Set(), registroAntigo = {}, revisaoNova = 1,
+  partesInativosAntigas = {}, idsInativosAlterados = new Set(), registroInativosAntigo = {},
+} = {}) {
   const bases = {};
+  const basesInativos = {};
+  const registroInativos = {};
   const registro = {};
   const resumos = [];
   let totalLinhas = 0;
@@ -66,13 +76,46 @@ export async function separarEstudo(estudo, { partesAntigas = {}, idsBaseAlterad
     if (partes > 0) registro[c.id] = reg;
     resumos.push({ partes, linhas: n.linhas, servidores: n.servidores, ...(partes > 0 ? { registro: reg } : {}) });
   }
-  const semBase = { ...estudo, carreiras: estudo.carreiras.map((c) => ({ ...c, base: { colunas: [], linhas: [] } })) };
+  // base de inativos e pensionistas (etapa 6, PR 2): mesmo esquema das partes da base de ativos
+  const resumosInativos = [];
+  const removerInativos = []; // carreiras que perderam a base de inativos: as partes `inativos-<id>-NN` do banco saem na mesma gravação
+  for (const c of estudo.carreiras) {
+    if (c.base_inativos === undefined || c.base_inativos === null) {
+      resumosInativos.push(null);
+      if ((partesInativosAntigas[c.id] ?? 0) > 0) removerInativos.push(c.id);
+      continue;
+    }
+    const n = contarBaseInativos(c.base_inativos);
+    if (n.linhas === 0 && (partesInativosAntigas[c.id] ?? 0) > 0 && idsInativosAlterados.has(c.id)) removerInativos.push(c.id);
+    let partes = 0;
+    let reg = [];
+    if (idsInativosAlterados.has(c.id) && n.linhas > 0) {
+      basesInativos[c.id] = { colunas: c.base_inativos.colunas, linhas: c.base_inativos.linhas };
+      reg = await registrarPartes(c.id, c.base_inativos, revisaoNova);
+      partes = reg.length;
+    } else if (!idsInativosAlterados.has(c.id)) {
+      partes = partesInativosAntigas[c.id] ?? 0;
+      reg = registroInativosAntigo[c.id] ?? [];
+    }
+    if (partes > 0) registroInativos[c.id] = reg;
+    resumosInativos.push({ partes, linhas: n.linhas, beneficiarios: n.servidores, ...(partes > 0 ? { registro: reg } : {}) });
+  }
+  const semBase = {
+    ...estudo,
+    carreiras: estudo.carreiras.map((c) => ({ ...c, base: { colunas: [], linhas: [] }, ...(c.base_inativos ? { base_inativos: { colunas: [], linhas: [] } } : {}) })),
+  };
   const doc = JSON.parse(serializarEstudo(semBase, { exportadoEm: DATA_FIXA, compacto: true }));
-  doc.carreiras.forEach((c, i) => { c.base = resumos[i]; });
+  doc.carreiras.forEach((c, i) => {
+    c.base = resumos[i];
+    if (resumosInativos[i] !== null) c.base_inativos = resumosInativos[i];
+  });
   return {
     definicaoTexto: JSON.stringify(doc),
     bases,
+    basesInativos,
+    removerInativos,
     registro,
+    registroInativos,
     contagens: { carreiras: estudo.carreiras.length, linhas_base: totalLinhas, servidores: totalServidores },
   };
 }
@@ -81,7 +124,7 @@ export async function separarEstudo(estudo, { partesAntigas = {}, idsBaseAlterad
  * Remonta o estudo com a definição e as partes lidas (textos já conferidos por sha256 e revisão). Retorna o mesmo que
  * lerEstudo: { ok: true, estudo, avisos } | { ok: false, erros }.
  */
-export function remontarEstudo({ definicao, partes = {} }) {
+export function remontarEstudo({ definicao, partes = {}, partesInativos = {} }) {
   if (typeof definicao !== 'string') return falha('A definição do estudo não é texto.');
   if (profundidadeJson(definicao) > LIMITES.profundidadeJson) return lerEstudo(definicao);
   let doc;
@@ -117,8 +160,35 @@ export function remontarEstudo({ definicao, partes = {} }) {
       return falha(`A base da carreira ${a + 1} tem ${linhas.length} linhas, mas a definição registra ${resumo.linhas}.`);
     }
     c.base = { colunas, linhas };
+    // base de inativos e pensionistas: a definição guarda só o resumo; as linhas vêm das partes `inativos-<id>-NN`
+    const resumoI = c.base_inativos;
+    const textosI = Object.hasOwn(partesInativos, c.id) ? partesInativos[c.id] : [];
+    if (resumoI !== undefined && resumoI !== null) {
+      let colunasI = [];
+      const linhasI = [];
+      let colunasTextoI = null;
+      for (let i = 0; i < textosI.length; i++) {
+        let p;
+        try { p = JSON.parse(textosI[i]); } catch { return falha(`Parte ${i + 1} da base de inativos da carreira ${a + 1}: texto inválido.`); }
+        if (p === null || typeof p !== 'object' || p.carreira_id !== c.id || p.parte !== i + 1 || p.de !== textosI.length
+          || !Array.isArray(p.colunas) || !Array.isArray(p.linhas)) {
+          return falha(`Parte ${i + 1} da base de inativos da carreira ${a + 1}: não corresponde à carreira ou à ordem esperada.`);
+        }
+        const ct = JSON.stringify(p.colunas);
+        if (colunasTextoI !== null && colunasTextoI !== ct) return falha(`Partes da base de inativos da carreira ${a + 1} com colunas diferentes.`);
+        colunasTextoI = ct;
+        colunasI = p.colunas;
+        for (const l of p.linhas) linhasI.push(l);
+        if (linhasI.length > LIMITES.linhasBase) return falha(`A base de inativos da carreira ${a + 1} passa de ${LIMITES.linhasBase} linhas.`);
+      }
+      if (Number.isSafeInteger(resumoI.linhas) && resumoI.linhas !== linhasI.length) {
+        return falha(`A base de inativos da carreira ${a + 1} tem ${linhasI.length} linhas, mas a definição registra ${resumoI.linhas}.`);
+      }
+      c.base_inativos = { colunas: colunasI, linhas: linhasI };
+    } else if (textosI.length > 0) return falha(`O banco tem partes de inativos da carreira ${a + 1}, mas a definição não tem base de inativos.`);
   }
   for (const id of Object.keys(partes)) if (!usadas.has(id)) return falha('O banco tem partes de base de uma carreira que não existe na definição.');
+  for (const id of Object.keys(partesInativos)) if (!usadas.has(id)) return falha('O banco tem partes de inativos de uma carreira que não existe na definição.');
   return lerEstudo(JSON.stringify(doc));
 }
 
@@ -134,4 +204,13 @@ export async function impressaoDigital(estudo) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Impressão digital do estudo na v1 (ADR 0002, 2.3): SHA-256 (12 caracteres) do texto v1 canônico que `lerEstudo` devolve
+ * em `textoV1` quando migra um estudo da v1. Compare com o código do último JSON exportado antes da migração.
+ * Devolve null se o estudo não veio da v1 (`textoV1` ausente).
+ */
+export async function impressaoDigitalV1(textoV1) {
+  return typeof textoV1 === 'string' ? (await sha256Hex(textoV1)).slice(0, 12) : null;
 }

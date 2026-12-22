@@ -23,9 +23,9 @@ async function medirNoNavegador(blob) {
 
 /**
  * Lê os dois logos. Devolve { esquerda, direita } com { dados: 'image/png;base64,...', largura, altura } ou null quando ausente.
- * `buscar` e `medir` existem para os testes.
+ * `arquivos`: nomes na raiz do site (os do estudo; sem isso, os atuais). `buscar` e `medir` existem para os testes.
  */
-export async function carregarLogos({ buscar = (u) => fetch(u, { cache: 'no-store' }), base = document.baseURI, medir = medirNoNavegador } = {}) {
+export async function carregarLogos({ buscar = (u) => fetch(u, { cache: 'no-store' }), base = document.baseURI, medir = medirNoNavegador, arquivos = ARQUIVOS_LOGO } = {}) {
   const ler = async (arquivo) => {
     try {
       const r = await buscar(new URL(arquivo, base).href);
@@ -40,6 +40,6 @@ export async function carregarLogos({ buscar = (u) => fetch(u, { cache: 'no-stor
       return null;
     }
   };
-  const [esquerda, direita] = await Promise.all([ler(ARQUIVOS_LOGO.esquerda), ler(ARQUIVOS_LOGO.direita)]);
+  const [esquerda, direita] = await Promise.all([ler(arquivos.esquerda ?? ARQUIVOS_LOGO.esquerda), ler(arquivos.direita ?? ARQUIVOS_LOGO.direita)]);
   return { esquerda, direita };
 }

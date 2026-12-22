@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://firestore.googleapis.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,9 +10,13 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/v2.css">
+<link rel="stylesheet" href="css/v2-cadastro.css">
+<link rel="stylesheet" href="css/v2-apresentacao.css">
+<link rel="stylesheet" href="css/v2-acesso.css">
 <script type="module" src="js/main.js"></script>
 </head>
-<body>
+<body class="sem-sessao">
 <a class="pular" href="#conteudo">Ir para o conteúdo</a>
 <header class="topo">
   <p class="nome-app">Simulador de carreiras</p>
@@ -21,32 +25,24 @@
     <span class="sep" aria-hidden="true"></span>
     <img class="logo-img logo-dir" src="logo-direita.png" alt="Logo direita" data-texto-alternativo="Logo direita (arquivo a fornecer)">
   </div>
+  <div id="sessao" class="sessao" hidden></div>
 </header>
 <p id="faixa-tipo" class="faixa faixa-ficticio faixa-fixa" role="note" hidden><span aria-hidden="true">&#9650;</span> <strong>Dados fictícios.</strong> <span id="faixa-detalhe">Todos os dados deste estudo são inventados.</span></p>
+<main id="acesso" class="acesso" aria-busy="false"></main>
 <div class="corpo">
   <nav id="menu" class="menu" aria-label="Menu principal">
-    <div class="menu-barra">
-      <button type="button" id="btn-menu" class="btn-menu" aria-expanded="false" aria-controls="menu-lista"><span aria-hidden="true">&#9776;</span> Menu</button>
-    </div>
-    <div id="menu-lista" class="menu-lista">
-      <a href="#/estudos" data-rota="estudos">Estudos</a>
-      <div class="grupo">Dentro do estudo</div>
-      <a href="#/carreiras" data-rota="carreiras">Carreiras</a>
-      <a href="#/base" data-rota="base">Base de servidores</a>
-      <a href="#/evolucao" data-rota="evolucao">Evolução individual</a>
-      <a href="#/projecao" data-rota="projecao">Projeção e propostas</a>
-      <a href="#/comparar" data-rota="comparar">Comparar carreiras</a>
-      <a href="#/premissas" data-rota="premissas">Premissas</a>
-      <a href="#/exportar" data-rota="exportar">Exportar</a>
-    </div>
+    <div id="menu-lista" class="menu-lista"></div>
   </nav>
   <main id="conteudo" class="principal" tabindex="-1">
     <nav class="trilha" aria-label="Trilha de navegação"><ol id="trilha"></ol></nav>
     <div id="barra" class="barra-estudo" hidden></div>
+    <div id="aviso-exportacao" class="area-exportacao" role="status"></div>
     <div id="tela" aria-busy="true"><p>Carregando…</p></div>
+    <p id="rodape-estudo" class="rodape-estudo small muted" hidden></p>
     <div id="anuncios" class="so-leitor" role="status" aria-live="polite"></div>
     <noscript><p class="faixa faixa-erro" role="alert">Este aplicativo precisa de JavaScript. Ative-o no navegador e recarregue a página.</p></noscript>
   </main>
 </div>
+<nav id="nav-cel" class="nav-cel" aria-label="Menu do celular" hidden></nav>
 </body>
 </html>

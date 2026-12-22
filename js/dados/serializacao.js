@@ -3,11 +3,12 @@
 export const LIMITE_PARTE_BYTES = 700000;
 export const MAX_PARTES_POR_CARREIRA = 99;
 export const MAX_CARREIRAS = 20;
-// Teto da SOMA das partes de todas as carreiras do estudo (R8), aplicado pelo app ao abrir e ao gravar (as regras
-// continuam aceitando 20 x 99). Base: arquivo de até 2 MB e 5.000 linhas por carreira (LIMITES) cabem em 1 a 3 partes de
-// 700.000 bytes; 40 = 20 carreiras x 2 partes, com folga. Com 40, abrir faz no máximo 42 leituras e excluir cabe num lote
-// só (2 + 40 operações, R9). O teto por carreira da v2 (N = 6, ADR 0002, 1.4) é outro assunto e não se aplica à v1.1.
-export const MAX_PARTES_TOTAL = 40;
+// Teto por carreira (RV-12, ADR 0002, 1.4): de 1 a 6 partes em cada base (ativos e inativos). As regras do Firestore e o app
+// aplicam o mesmo número, para que o estudo inteiro caiba num lote só (20 carreiras x 6 x 2 bases + definição, cabeçalho e
+// trilha = 243 operações). O pior caso real de 5.000 linhas dá 4 partes de ativos e 3 de inativos.
+export const MAX_PARTES_POR_CARREIRA_V2 = 6;
+// Teto da SOMA das partes de todas as carreiras e das duas bases, conferido pelo app ao abrir e ao gravar (R8): 20 x 6 x 2.
+export const MAX_PARTES_TOTAL = 240;
 export const ID_RE = /^[a-z0-9]{12}$/;
 
 const codificador = new TextEncoder();
@@ -34,6 +35,13 @@ export const nomeParte = (carreiraId, nn) => {
   if (!ID_RE.test(carreiraId)) throw new Error('carreiraId inválido');
   if (!Number.isInteger(nn) || nn < 1 || nn > MAX_PARTES_POR_CARREIRA) throw new Error('número de parte inválido');
   return `base-${carreiraId}-${String(nn).padStart(2, '0')}`;
+};
+
+/** Nome do documento de uma parte da base de inativos e pensionistas (etapa 6, PR 2): `inativos-<carreiraId>-NN`. */
+export const nomeParteInativos = (carreiraId, nn) => {
+  if (!ID_RE.test(carreiraId)) throw new Error('carreiraId inválido');
+  if (!Number.isInteger(nn) || nn < 1 || nn > MAX_PARTES_POR_CARREIRA) throw new Error('número de parte inválido');
+  return `inativos-${carreiraId}-${String(nn).padStart(2, '0')}`;
 };
 
 export class ErroTamanho extends Error {
@@ -78,7 +86,7 @@ export class ErroIntegridade extends Error {
 
 /**
  * Confere os limites do mapa `resumo.partes` do cabeçalho ANTES de qualquer leitura (R1): no máximo MAX_CARREIRAS entradas,
- * chaves no formato de id, valores inteiros de 1 a MAX_PARTES_POR_CARREIRA e não mais entradas que `resumo.carreiras`.
+ * chaves no formato de id, valores inteiros de 1 a MAX_PARTES_POR_CARREIRA_V2 e não mais entradas que `resumo.carreiras`.
  * Devolve a lista [[carreiraId, n], ...]; fora dos limites lança ErroIntegridade (mensagem em português simples).
  */
 export function conferirPartesDoCabecalho(resumo) {
@@ -90,13 +98,26 @@ export function conferirPartesDoCabecalho(resumo) {
   if (Number.isInteger(resumo?.carreiras) && itens.length > resumo.carreiras) throw invalido('mais carreiras com base que carreiras no estudo');
   for (const [carreiraId, n] of itens) {
     if (!ID_RE.test(carreiraId)) throw invalido('identificador de carreira inválido');
-    if (!Number.isInteger(n) || n < 1 || n > MAX_PARTES_POR_CARREIRA) {
-      throw invalido(`número de partes da base deve ficar entre 1 e ${MAX_PARTES_POR_CARREIRA}`);
+    if (!Number.isInteger(n) || n < 1 || n > MAX_PARTES_POR_CARREIRA_V2) {
+      throw invalido(`número de partes da base deve ficar entre 1 e ${MAX_PARTES_POR_CARREIRA_V2}`);
     }
   }
-  const soma = itens.reduce((s, [, n]) => s + n, 0);
+  const inativos = resumo?.partes_inativos ?? {};
+  if (inativos === null || typeof inativos !== 'object' || Array.isArray(inativos)) throw invalido('lista de partes de inativos ilegível');
+  const itensInativos = Object.entries(inativos);
+  if (itensInativos.length > MAX_CARREIRAS) throw invalido(`mais de ${MAX_CARREIRAS} carreiras com base de inativos`);
+  for (const [carreiraId, n] of itensInativos) {
+    if (!ID_RE.test(carreiraId) || !Number.isInteger(n) || n < 1 || n > MAX_PARTES_POR_CARREIRA_V2) throw invalido(`partes de inativos devem ficar entre 1 e ${MAX_PARTES_POR_CARREIRA_V2}`);
+  }
+  const soma = itens.reduce((s, [, n]) => s + n, 0) + itensInativos.reduce((s, [, n]) => s + n, 0);
   if (soma > MAX_PARTES_TOTAL) throw invalido(`a base teria ${soma} partes; o limite é ${MAX_PARTES_TOTAL} no total. O estudo não foi aberto`);
   return itens;
+}
+
+/** Lista [[carreiraId, n], ...] das partes de inativos do cabeçalho (já conferido por `conferirPartesDoCabecalho`). */
+export function partesInativosDoCabecalho(resumo) {
+  conferirPartesDoCabecalho(resumo);
+  return Object.entries(resumo?.partes_inativos ?? {});
 }
 
 /** Confere revisão, bytes e sha256 de um documento de conteúdo lido (detecta parte trocada ou truncada). */
@@ -117,7 +138,7 @@ const SHA_RE = /^[0-9a-f]{64}$/;
  * um (sem login): o formato é conferido aqui. Sem registro (estudo gravado no formato anterior) ou incoerente com o
  * cabeçalho: ErroIntegridade com mensagem clara.
  */
-export function lerRegistroDasPartes(definicao, partesDoCabecalho, revisaoCabecalho) {
+export function lerRegistroDasPartes(definicao, partesDoCabecalho, revisaoCabecalho, campo = 'base') {
   const anterior = () => new ErroIntegridade('o estudo foi gravado no formato anterior, sem o registro das partes da base na definição, e não pode ser conferido. Importe a última cópia JSON do estudo.');
   let doc;
   try { doc = JSON.parse(definicao); } catch { throw new ErroIntegridade('a definição do estudo não é um JSON válido.'); }
@@ -125,7 +146,7 @@ export function lerRegistroDasPartes(definicao, partesDoCabecalho, revisaoCabeca
   const registro = {};
   for (const [carreiraId, n] of partesDoCabecalho) {
     const c = carreiras.find((x) => x !== null && typeof x === 'object' && x.id === carreiraId);
-    const reg = c?.base?.registro;
+    const reg = c?.[campo]?.registro;
     if (!Array.isArray(reg)) throw anterior();
     if (reg.length !== n) throw new ErroIntegridade(`a definição registra ${reg.length} parte(s) para uma carreira, mas o cabeçalho tem ${n}.`);
     for (const r of reg) {

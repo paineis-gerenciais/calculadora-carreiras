@@ -1,30 +1,49 @@
 // T2, aba "2 Tabela": tabela digitada célula a célula (com colar do Excel) ou gerada por percentuais (constante, lista ou
 // faixas), tabela resultante conferível e comparação com a tabela publicada (CA-02, CA-22, CA-24).
 import { centavosDeTexto } from '../../motor/numero.js';
-import { acoes, botao, campo, faixa, novoIdDom, secao, semCaminho, tabela } from '../componentes.js';
+import { acoes, botao, campo, faixa, novoIdDom, semCaminho, subsecao, tabela } from '../componentes.js';
 import { criar, esvaziar } from '../dom.js';
 import { campoParaDecimal, decimalParaCampo, reais } from '../formatar.js';
-import { compararComPublicada, lerColado, matrizParaValores, tabelaDaVersao } from '../modelo.js';
+import {
+  cargasDaCarreira, compararComPublicada, fatorValido, lerColado, matrizParaValores, tabelaDaVersao, tabelaDe, valoresPorFatorExato,
+} from '../modelo.js';
 import { campoModelo } from './campos-modelo.js';
+
+/** A lei pode ter arredondamento próprio: o valor gerado pelo fator precisa ser conferido (M1 do parecer de QA, CA-14.1). */
+export const AVISO_FATOR = 'Valores calculados pelo fator; confira com a tabela publicada e corrija o que diferir.';
+
+/** Aviso de uma geração por fator, mostrado uma vez depois de redesenhar a seção. */
+let avisoDaGeracao = null;
 
 export function painelTabela(p, amb) {
   const a = amb.sel.a;
   const b = amb.sel.b;
   const vi = amb.sel.versao;
   const r = amb.regras();
-  const v = r.versoes[vi];
-  const V = `${amb.P()}.regras.versoes[${vi}]`;
-  const getV = (e) => e.carreiras[a].cenarios[b].regras.versoes[vi];
+  const versao = r.versoes[vi];
+  const cargas = cargasDaCarreira(amb.carreira());
+  const ci = cargas.length ? Math.max(0, Math.min(amb.sel.carga, cargas.length - 1)) : 0;
+  const v = tabelaDe(versao, ci);
+  const V = `${amb.P()}.regras.versoes[${vi}]${cargas.length ? `.tabelas[${ci}]` : ''}`;
+  const getV = (e) => tabelaDe(e.carreiras[a].cenarios[b].regras.versoes[vi], ci);
   const rot1 = r.eixos[0].rotulos;
   const rot2 = r.eixos[1].rotulos;
+  const sufixo = cargas.length ? `, carga de ${cargas[ci]} h` : '';
 
-  const sec = secao('Tabela de valores');
-  const seletores = criar('div', { class: 'grade g2' });
+  const sec = subsecao('Valores da tabela');
+  const seletores = criar('div', { class: 'grade g3' });
   if (r.versoes.length > 1) {
     seletores.append(campo({
-      rotulo: 'Versão da tabela', tipo: 'selecao', valor: String(vi),
+      rotulo: 'Versão da tabela', tipo: 'selecao', valor: String(vi), classe: 'campo-leitura-ok',
       opcoes: r.versoes.map((x, i) => ({ valor: String(i), texto: `Versão ${i + 1} (início ${x.inicio_vigencia})` })),
       aoMudar: (x) => { amb.sel.versao = Number(x); amb.redesenhar(); },
+    }).no);
+  }
+  if (cargas.length) {
+    seletores.append(campo({
+      rotulo: 'Carga horária da tabela', tipo: 'selecao', valor: String(ci), classe: 'campo-leitura-ok',
+      opcoes: cargas.map((h, i) => ({ valor: String(i), texto: `${h} h por semana` })),
+      aoMudar: (x) => { amb.sel.carga = Number(x); amb.redesenhar(); },
     }).no);
   }
   const modo = campo({
@@ -49,17 +68,55 @@ export function painelTabela(p, amb) {
     },
   });
   seletores.append(modo.no);
-  sec.append(seletores, criar('p', { class: 'small muted' }, `Valores em reais, mês de referência ${v.referencia_valores}.`));
+  sec.append(seletores, criar('p', { class: 'small muted' }, `Valores em reais, mês de referência ${v.referencia_valores ?? versao.referencia_valores}${sufixo ? `${sufixo}` : ''}.`));
+  if (avisoDaGeracao) { sec.append(faixa('ok', avisoDaGeracao)); avisoDaGeracao = null; }
   p.append(sec);
 
-  if (v.modo === 'digitada') painelDigitada(sec, amb, { V, getV, rot1, rot2, v, r });
-  else painelGerador(p, sec, amb, { V, getV, rot1, rot2, v, r, a, b, vi });
-  p.append(blocoComparar(amb, { rot1, rot2 }));
+  if (cargas.length > 1) p.append(blocoFator(amb, { cargas, ci, vi, r, getV }));
+  if (v.modo === 'digitada') painelDigitada(sec, amb, { V, getV, rot1, rot2, v, r, sufixo });
+  else painelGerador(p, sec, amb, { V, getV, rot1, rot2, v, r, a, b, vi, ci, sufixo });
+  p.append(blocoComparar(amb, { rot1, rot2, ci }));
+}
+
+/** Atalho do CA-14.1: gera a tabela de uma carga a partir da de outra, com um fator (ex.: 40 h = 30 h × 1,92). */
+function blocoFator(amb, { cargas, ci, vi, r, getV }) {
+  const det = criar('details', { class: 'recolhida' }, criar('summary', {}, `Gerar a tabela de ${cargas[ci]} h a partir de outra carga, por fator`));
+  const origens = cargas.map((h, i) => ({ valor: String(i), texto: `${h} h por semana` })).filter((o) => Number(o.valor) !== ci);
+  const origem = campo({ rotulo: 'Carga de origem', tipo: 'selecao', valor: origens[0].valor, opcoes: origens, classe: 'campo-curto' });
+  const fator = campo({
+    rotulo: `Fator (tabela de ${cargas[ci]} h = tabela da origem × fator)`, inputmode: 'decimal', classe: 'campo-curto', placeholder: '1,92',
+    ajuda: 'Número maior que 0, até 6 casas. Cada valor sai do valor exato da origem, arredondado ao centavo.',
+  });
+  const gerar = botao(`Gerar a tabela de ${cargas[ci]} h`, { grava: true,
+    atributos: { id: 'btn-gerar-por-fator' },
+    aoClicar: () => {
+      fator.definirErro(null);
+      if (!fatorValido(fator.entrada.value)) { fator.definirErro('Informe um fator maior que 0, como 1,92.'); fator.entrada.focus(); return; }
+      const fonte = tabelaDaVersao(tabelaDe(r.versoes[vi], Number(origem.entrada.value)), r.eixos);
+      if (!fonte.ok) { fator.definirErro(`A tabela de origem ainda não pode ser montada: ${fonte.mensagem}`); return; }
+      const f = fator.entrada.value.trim();
+      const h0 = cargas[Number(origem.entrada.value)];
+      const valores = valoresPorFatorExato(tabelaDe(r.versoes[vi], Number(origem.entrada.value)), r.eixos, f);
+      if (!valores) { fator.definirErro('A tabela de origem ainda não pode ser montada.'); return; }
+      amb.mudar((e) => {
+        const x = getV(e);
+        x.modo = 'digitada';
+        x.valores = valores;
+        delete x.gerador;
+      });
+      avisoDaGeracao = `Tabela de ${cargas[ci]} h gerada: cada valor da tabela de ${h0} h × ${f}. ${AVISO_FATOR}`;
+      amb.redesenhar();
+    },
+  });
+  det.append(criar('div', { class: 'recolhida-corpo' },
+    criar('p', { class: 'small muted' }, `Isto substitui a tabela de ${cargas[ci]} h desta versão por uma tabela digitada, que você pode ajustar célula a célula.`),
+    criar('div', { class: 'grade g3' }, origem.no, fator.no), acoes(gerar)));
+  return det;
 }
 
 // ----------------------------------------------------------------------------- digitada
 
-function painelDigitada(sec, amb, { V, getV, rot1, rot2, v, r }) {
+function painelDigitada(sec, amb, { V, getV, rot1, rot2, v, r, sufixo }) {
   const idErros = novoIdDom('erros-tabela');
   const listaErros = criar('div', { class: 'erro-campo', id: idErros, hidden: true });
   const celulas = [];
@@ -113,8 +170,9 @@ function painelDigitada(sec, amb, { V, getV, rot1, rot2, v, r }) {
   });
   sec.append(
     criar('p', { class: 'small muted' }, 'Digite ou cole do Excel (ctrl+V na célula inicial). Todas as células precisam de um valor maior que zero.'),
+    criar('p', { class: 'dica-rolagem small muted' }, 'Deslize para o lado para ver todas as colunas.'),
     criar('div', { class: 'rolagem' }, criar('table', { class: 'matriz matriz-editavel' },
-      criar('caption', {}, `Matriz ${r.eixos[0].nome} × ${r.eixos[1].nome} (R$)`), criar('thead', {}, cab), criar('tbody', {}, linhas))),
+      criar('caption', {}, `Matriz ${r.eixos[0].nome} × ${r.eixos[1].nome} (R$)${sufixo}`), criar('thead', {}, cab), criar('tbody', {}, linhas))),
     listaErros);
 }
 
@@ -122,15 +180,15 @@ function painelDigitada(sec, amb, { V, getV, rot1, rot2, v, r }) {
 
 const modoDe = (spec) => (Object.hasOwn(spec, 'constante') ? 'constante' : Object.hasOwn(spec, 'lista') ? 'lista' : 'faixas');
 
-function painelGerador(p, sec, amb, { V, getV, rot1, rot2, v, r, a, b, vi }) {
+function painelGerador(p, sec, amb, { V, getV, rot1, rot2, v, r, a, b, vi, ci, sufixo }) {
   const resultado = criar('div', { class: 'resultado-tabela' });
   const atualizar = () => {
     esvaziar(resultado);
-    const x = amb.regras().versoes[vi];
+    const x = tabelaDe(amb.regras().versoes[vi], ci);
     const t = tabelaDaVersao(x, amb.regras().eixos);
     if (!t.ok) { resultado.append(criar('p', { class: 'small muted' }, `A tabela ainda não pode ser montada: ${t.mensagem}`)); return; }
     resultado.append(tabela({
-      legenda: `Tabela resultante, ${r.eixos[0].nome} × ${r.eixos[1].nome} (R$)`,
+      legenda: `Tabela resultante, ${r.eixos[0].nome} × ${r.eixos[1].nome} (R$)${sufixo}`,
       colunas: [{ texto: `${r.eixos[0].nome} \\ ${r.eixos[1].nome}` }, ...rot2.map((y) => ({ texto: y, num: true }))],
       linhas: rot1.map((x1, i) => [x1, ...rot2.map((_, j) => reais(t.matriz[i][j]))]),
       classe: 'matriz',
@@ -200,8 +258,8 @@ function painelGerador(p, sec, amb, { V, getV, rot1, rot2, v, r, a, b, vi }) {
           rotulo: `Faixa ${i + 1}: percentual por passo (%)`, inputmode: 'decimal', ler: () => decimalParaCampo(f.percentual),
           escrever: (e, x) => { gv(e)[chave].faixas[i].percentual = campoParaDecimal(x); },
         });
-        const rem = botao('Remover faixa', {
-          variante: 'perigo', desabilitado: spec.faixas.length < 2, atributos: { 'aria-label': `Remover a faixa ${i + 1}` },
+        const rem = botao('Remover faixa', { grava: true,
+          variante: 'perigo', desabilitado: spec.faixas.length < 2, atributos: { 'aria-label': `Remover faixa ${i + 1}` },
           aoClicar: () => { amb.mudar((e) => { gv(e)[chave].faixas.splice(i, 1); }); amb.redesenhar(); },
         });
         amb.formulario.adicionar(`${caminho}.faixas[${i}].de`, de);
@@ -212,14 +270,14 @@ function painelGerador(p, sec, amb, { V, getV, rot1, rot2, v, r, a, b, vi }) {
         entrada: bloco,
         definirErro: (m) => { erroGeral.textContent = m ?? ''; erroGeral.hidden = !m; },
       });
-      bloco.append(faixasNo, erroGeral, acoes(botao('Adicionar faixa', {
+      bloco.append(faixasNo, erroGeral, acoes(botao('Adicionar faixa', { grava: true,
         aoClicar: () => { amb.mudar((e) => { gv(e)[chave].faixas.push({ de: rot1[0], ate: rot1[0], percentual: '0' }); }); amb.redesenhar(); },
       })));
     }
     sec.append(bloco);
   }
 
-  sec.append(acoes(botao('Converter em tabela digitada', {
+  sec.append(acoes(botao('Converter em tabela digitada', { grava: true,
     aoClicar: () => {
       amb.mudar((e) => {
         const x = getV(e);
@@ -232,14 +290,15 @@ function painelGerador(p, sec, amb, { V, getV, rot1, rot2, v, r, a, b, vi }) {
       amb.redesenhar();
     },
   })));
-  p.append(secao('Tabela resultante', criar('p', { class: 'small muted' }, 'Confira célula a célula com a lei.'), resultado));
+  p.append(subsecao('Tabela resultante', criar('p', { class: 'small muted' }, 'Confira célula a célula com a lei.'),
+    criar('p', { class: 'dica-rolagem small muted' }, 'Deslize para o lado para ver todas as colunas.'), resultado));
   atualizar();
 }
 
 // ----------------------------------------------------------------------------- comparar com a tabela publicada
 
-function blocoComparar(amb, { rot1, rot2 }) {
-  const det = criar('details', { class: 'cartao' });
+function blocoComparar(amb, { rot1, rot2, ci }) {
+  const det = criar('details', { class: 'recolhida' });
   const area = campo({
     rotulo: 'Tabela publicada (cole do Excel ou da lei)', tipo: 'area', linhas: 6, placeholder: '2135,64\t2189,03\t…',
     ajuda: `${rot1.length} linhas × ${rot2.length} colunas, na mesma ordem dos rótulos. Pode incluir a linha e a coluna de títulos.`,
@@ -254,7 +313,7 @@ function blocoComparar(amb, { rot1, rot2 }) {
       return;
     }
     const atual = amb.regras();
-    const t = tabelaDaVersao(atual.versoes[amb.sel.versao], atual.eixos);
+    const t = tabelaDaVersao(tabelaDe(atual.versoes[amb.sel.versao], ci), atual.eixos);
     if (!t.ok) { saida.append(faixa('erro', t.mensagem)); return; }
     const tol = Number(centavosDeTexto(amb.estudo().estudo.tolerancia_conferencia));
     const c = compararComPublicada(t.matriz, linhas, tol);
@@ -271,7 +330,7 @@ function blocoComparar(amb, { rot1, rot2 }) {
       linhas: diferentes.slice(0, 50).map((x) => [`${rot1[x.i]}-${rot2[x.j]}`, reais(x.gerado), x.publicado === null ? 'inválido' : reais(x.publicado), x.diferenca === null ? '-' : reais(x.diferenca)]),
     }));
   };
-  det.append(criar('summary', {}, 'Comparar com tabela publicada'), area.no,
-    acoes(botao('Comparar', { variante: 'prim', aoClicar: comparar, atributos: { id: 'btn-comparar-tabela' } })), saida);
+  det.append(criar('summary', {}, 'Comparar com tabela publicada'), criar('div', { class: 'recolhida-corpo' }, area.no,
+    acoes(botao('Comparar', { variante: 'prim', aoClicar: comparar, atributos: { id: 'btn-comparar-tabela' } })), saida));
   return det;
 }

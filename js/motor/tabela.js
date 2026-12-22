@@ -97,3 +97,12 @@ export function aplicarRevisao(flat, micro) {
   const f = E8 + BigInt(micro);
   return flat.map((v) => rdiv(v * f, E8));
 }
+
+/**
+ * Tabelas de uma versão: lista de `{ carga, json }`. A forma da v1 (campos `modo`, `gerador` e `valores` na própria versão)
+ * vale como uma tabela só, de carga nula; a forma da v2 traz `tabelas` (uma por carga horária da carreira, #14).
+ */
+export function tabelasDaVersao(v) {
+  if (Array.isArray(v.tabelas)) return v.tabelas.map((t) => ({ carga: t.carga_horaria ?? null, json: t }));
+  return [{ carga: null, json: v }];
+}

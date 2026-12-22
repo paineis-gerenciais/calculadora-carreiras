@@ -55,6 +55,8 @@
   --success-soft: #eef1e4;
   --warn-dark: #7a4b0a;
   --warn-soft: #f8ecd6;
+  --prudencial-dark: #8a2f00; /* faixa prudencial da LRF: contraste 6,9:1 sobre o fundo suave */
+  --prudencial-soft: #fde3cf;
   --info: #1e3463;
   --info-soft: #e6ebf5;
 

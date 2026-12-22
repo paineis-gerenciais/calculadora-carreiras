@@ -1,0 +1,4 @@
+[
+  { "id": "esquerda-padrao", "nome": "Logo atual da esquerda", "arquivo": "logo-esquerda.png" },
+  { "id": "direita-padrao", "nome": "Logo atual da direita", "arquivo": "logo-direita.png" }
+]

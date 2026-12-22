@@ -3,6 +3,7 @@
 import { acumulado, impacto, porExercicio, relativo } from '../motor/agregacoes.js';
 import { evolucaoIndividual } from '../motor/simulacao.js';
 import { percentual } from '../ui/formatar.js';
+import { premissasInativosResumo, premissasLrfResumo } from './premissas-etapa6.js';
 
 const soma = (xs) => xs.reduce((s, x) => s + x, 0);
 
@@ -121,6 +122,16 @@ export const abreviar = (texto, max) => (texto.length <= max ? texto : `${texto.
 const sn = (b) => (b ? 'sim' : 'não');
 
 /** Premissas do slide S2: 12 itens { rotulo, valor }, 6 por coluna (design: slides.md, seção 5). */
+/**
+ * Selo "a conferir" nas exportações (etapa 9, QA final D3): quando as notas do estudo marcam "a conferir" (como o modelo
+ * de Taubaté), Excel e PowerPoint levam um aviso fixo. Só o aviso sai no arquivo; o texto livre das notas, não.
+ */
+export function avisoAConferir(estudo) {
+  return /a conferir/i.test(String(estudo?.estudo?.notas ?? ''))
+    ? 'Selo "a conferir": o estudo usa tabela ou regras tiradas de lei ainda não conferidas pelo responsável (ver as notas do estudo). Confira antes de usar os números.'
+    : null;
+}
+
 export function premissasResumidas(estudo, resultado, impressao) {
   const e = estudo.estudo;
   const i = carreiraPrincipal(estudo);
@@ -146,6 +157,8 @@ export function premissasResumidas(estudo, resultado, impressao) {
     { rotulo: 'Posição da base', valor: e.mes_posicao },
     { rotulo: 'Horizonte', valor: `${e.exercicios} exercícios (até ${ultimoMes})` },
     { rotulo: '13º e 1/3 de férias', valor: `13º: ${sn(e.decimo_terceiro.ativo)}; 1/3 de férias: ${sn(e.ferias_terco.ativo)}` },
+    ...premissasInativosResumo(estudo).map((x) => ({ ...x, valor: abreviar(x.valor, 110) })),
+    ...premissasLrfResumo(estudo, resultado).map((x) => ({ ...x, valor: abreviar(x.valor, 110) })),
     { rotulo: 'Impressão digital do estudo', valor: impressao ?? '-' },
   ];
 }

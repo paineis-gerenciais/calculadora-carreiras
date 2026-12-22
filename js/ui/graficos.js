@@ -21,6 +21,19 @@ function hachura(corBase, ctx, tam = 8) {
 }
 
 const fmtNum = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+/**
+ * Formato dos valores do eixo vertical: casas decimais pelo passo entre os marcadores, para dois marcadores nunca terem o mesmo texto
+ * (faixa estreita: passo de 0,05 mostra "2,35", não "2,4" duas vezes). Com passo inteiro ou sem marcadores vizinhos, 1 casa no máximo, como antes.
+ */
+export function casasDoPasso(ticks) {
+  const v = Array.isArray(ticks) ? ticks.map((t) => t.value).filter(Number.isFinite) : [];
+  if (v.length < 2) return null;
+  const passo = Math.abs(v[1] - v[0]);
+  if (!(passo > 0) || passo >= 1) return null;
+  for (let d = 1; d <= 4; d++) if (Math.abs(passo * 10 ** d - Math.round(passo * 10 ** d)) < 1e-6) return d;
+  return 4;
+}
+const formatoComCasas = (d) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtNum1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const FAMILIA = '"Public Sans", Arial, sans-serif';
 
@@ -192,12 +205,139 @@ const pluginRotuloValor = {
 };
 
 /**
+ * Gráfico tornado (etapa 7, #18): uma barra horizontal por parâmetro, do valor com o menor ao valor com o maior impacto acumulado,
+ * ordenada pela amplitude (quem chama já ordena). A linha tracejada é a base; a faixa clara ao fundo é a faixa combinada dos dois
+ * cenários-limite. Os valores nas pontas ficam em R$ milhões, com o mesmo formato dos outros gráficos.
+ */
+/** Nome do parâmetro em até 3 linhas (o eixo do tornado quebra em vez de cortar). */
+function linhasDoNome(nome, largura) {
+  const linhas = [];
+  let atual = '';
+  for (const palavra of String(nome).split(' ')) {
+    if (atual && `${atual} ${palavra}`.length > largura) { linhas.push(atual); atual = palavra; } else atual = atual ? `${atual} ${palavra}` : palavra;
+  }
+  if (atual) linhas.push(atual);
+  return linhas.length > 3 ? [...linhas.slice(0, 2), nomeCurto(linhas.slice(2).join(' '), largura)] : linhas;
+}
+/** Gráfico estreito (celular): sem nomes no eixo vertical; o plugin desenha o nome acima de cada barra. */
+const estreito = (chart) => chart.width < 520;
+const pluginTornado = {
+  id: 'tornadoMarcas',
+  beforeDatasetsDraw(chart, _args, opcoes) {
+    if (!opcoes?.ativo) return;
+    const { ctx, chartArea, scales } = chart;
+    if (opcoes.combinada) {
+      const x1 = scales.x.getPixelForValue(opcoes.combinada[0]);
+      const x2 = scales.x.getPixelForValue(opcoes.combinada[1]);
+      ctx.save();
+      ctx.fillStyle = cor('--accent-tint');
+      ctx.fillRect(Math.min(x1, x2), chartArea.top, Math.abs(x2 - x1), chartArea.bottom - chartArea.top);
+      ctx.strokeStyle = cor('--serie-p1'); ctx.lineWidth = Math.max(1, opcoes.espessura / 2); ctx.setLineDash([2, 3]);
+      ctx.strokeRect(Math.min(x1, x2), chartArea.top, Math.abs(x2 - x1), chartArea.bottom - chartArea.top);
+      ctx.restore();
+    }
+  },
+  afterDatasetsDraw(chart, _args, opcoes) {
+    if (!opcoes?.ativo) return;
+    const { ctx, chartArea, scales } = chart;
+    const t = opcoes.tamanho;
+    const x = scales.x.getPixelForValue(opcoes.base);
+    const barras = chart.getDatasetMeta(0).data;
+    // Celular: o nome do parâmetro vai numa faixa própria acima da barra (até 2 linhas, nunca cortado no meio da palavra) e a linha tracejada
+    // da base é interrompida nessa faixa, para o texto não cruzar nem a barra nem a linha.
+    const nomes = [];
+    if (estreito(chart)) {
+      ctx.save(); ctx.font = `400 ${t}px ${FAMILIA}`;
+      const maxLargura = chartArea.right - chartArea.left;
+      barras.forEach((barra, j) => {
+        const linhas = quebrarNoCanvas(ctx, String(chart.data.labels[j]), maxLargura, 2);
+        const base = barra.y - barra.height / 2 - 4;
+        nomes.push({ linhas, base, topo: base - (linhas.length - 1) * (t + 2) - t });
+      });
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.strokeStyle = cor('--ink'); ctx.lineWidth = opcoes.espessura; ctx.setLineDash([opcoes.espessura * 3, opcoes.espessura * 2]);
+    let yAtual = chartArea.top - 2;
+    ctx.beginPath();
+    for (const n of [...nomes].sort((p, q) => p.topo - q.topo)) {
+      if (n.topo - 2 > yAtual) { ctx.moveTo(x, yAtual); ctx.lineTo(x, n.topo - 2); }
+      yAtual = Math.max(yAtual, n.base + 4);
+    }
+    ctx.moveTo(x, yAtual); ctx.lineTo(x, chartArea.bottom); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = `600 ${t}px ${FAMILIA}`; ctx.fillStyle = cor('--ink'); ctx.textBaseline = 'middle';
+    barras.forEach((barra, j) => {
+      const [a, b] = chart.data.datasets[0].data[j];
+      const y = barra.y;
+      ctx.textAlign = 'right'; ctx.fillText(opcoes.fmt(a), Math.min(barra.x, barra.base) - 4, y);
+      ctx.textAlign = 'left'; ctx.fillText(opcoes.fmt(b), Math.max(barra.x, barra.base) + 4, y);
+    });
+    if (nomes.length) {
+      ctx.font = `400 ${t}px ${FAMILIA}`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      nomes.forEach((n) => n.linhas.forEach((l, k) => ctx.fillText(l, chartArea.left, n.base - (n.linhas.length - 1 - k) * (t + 2))));
+    }
+    ctx.restore();
+  },
+};
+
+/** Quebra o texto por palavras em até `maxLinhas` linhas da largura dada (a última termina em reticências se ainda sobrar texto). */
+function quebrarNoCanvas(ctx, texto, largura, maxLinhas) {
+  const palavras = texto.split(' ');
+  const linhas = [];
+  let atual = '';
+  for (const p of palavras) {
+    const tenta = atual ? `${atual} ${p}` : p;
+    if (atual && ctx.measureText(tenta).width > largura) { linhas.push(atual); atual = p; } else atual = tenta;
+  }
+  if (atual) linhas.push(atual);
+  if (linhas.length <= maxLinhas) return linhas;
+  let ultima = linhas.slice(maxLinhas - 1).join(' ');
+  while (ultima.length > 4 && ctx.measureText(`${ultima}…`).width > largura) ultima = ultima.slice(0, -1).trimEnd();
+  return [...linhas.slice(0, maxLinhas - 1), `${ultima}…`];
+}
+
+function montarTornado(spec, { png, fonte, escala }) {
+  const div = spec.divisor ?? 1;
+  const nf = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: spec.casas ?? 1, maximumFractionDigits: spec.casas ?? 1 });
+  const fmt = (v) => `${spec.prefixo ?? ''}${nf.format(v)}${spec.sufixo ?? ''}`;
+  const ink = cor('--ink-soft');
+  const t = png ? fonte : 13;
+  const fnt = png ? { family: FAMILIA, size: fonte } : undefined;
+  const base = spec.base / div;
+  const combinada = spec.combinada ? [spec.combinada[0] / div, spec.combinada[1] / div] : null;
+  const todos = spec.faixas.flat().map((v) => v / div).concat(base, combinada ?? []);
+  const celular = !png && globalThis.matchMedia?.('(max-width: 599px)').matches === true;
+  const folga = (Math.max(...todos) - Math.min(...todos)) * (png ? 0.18 : celular ? 0.75 : 0.3) || 1;
+  return {
+    type: 'bar',
+    data: { labels: spec.categorias, datasets: [{ label: 'Faixa do impacto acumulado', data: spec.faixas.map(([a, b]) => [a / div, b / div]), backgroundColor: cor('--serie-p1'), borderColor: cor('--serie-p1'), borderWidth: escala, borderSkipped: false, barPercentage: celular ? 0.35 : 0.55 }] },
+    plugins: [pluginTornado, ...(png ? [pluginFundo] : [])],
+    options: {
+      indexAxis: 'y', responsive: !png, maintainAspectRatio: false, animation: false, ...(png ? { devicePixelRatio: 1, font: { family: FAMILIA, size: fonte } } : {}),
+      plugins: { legend: { display: false }, tooltip: { enabled: !png, callbacks: { label: (c) => `${fmt(c.raw[0])} a ${fmt(c.raw[1])}` } },
+        tornadoMarcas: { ativo: true, base, combinada, fmt, tamanho: t, espessura: 2 * escala } },
+      scales: {
+        x: { min: Math.min(...todos) - folga, max: Math.max(...todos) + folga, ticks: { color: ink, callback: (v) => fmt(v), font: fnt, maxTicksLimit: png ? 6 : celular ? 4 : 8, maxRotation: 0 }, grid: { color: cor('--border'), lineWidth: escala },
+          title: { display: Boolean(spec.tituloEixo), text: spec.tituloEixo, color: ink, font: fnt } },
+        y: { ticks: { color: ink, font: fnt, callback(v) { return !png && estreito(this.chart) ? '' : linhasDoNome(this.getLabelForValue(v), png ? 34 : 24); } }, grid: { display: false } },
+      },
+    },
+  };
+}
+
+/**
  * Configuração do Chart.js para a especificação. `png`: desenho fora da tela para o slide (fonte em px do canvas, traços
  * mais grossos, sem resposta a redimensionamento, fundo branco e marca de vigência).
  */
 function montarConfig(spec, ctx2d, { png = false, fonte = 12, escala = 1, larguraPx = 0 } = {}) {
+  if (spec.tipo === 'tornado') return montarTornado(spec, { png, fonte, escala });
   const divisor = spec.divisor ?? 1;
   const fmt = (v, rotulo = false) => `${spec.prefixo ?? ''}${(rotulo && spec.sufixo === ' mi' ? fmtNum1 : fmtNum).format(v)}${spec.sufixo ?? ''}`; // rótulos em milhões: sempre 1 casa (R$ 4,0 mi)
+  const fmtEixo = (v, ticks) => {
+    const d = casasDoPasso(ticks);
+    return d === null ? fmt(v) : `${spec.prefixo ?? ''}${formatoComCasas(d).format(v)}${spec.sufixo ?? ''}`;
+  };
   const empilhado = spec.tipo === 'barras_empilhadas';
   const datasets = spec.series.map((s, i) => {
     const e = s.estilo ?? estiloDoCenario(i);
@@ -208,7 +348,7 @@ function montarConfig(spec, ctx2d, { png = false, fonte = 12, escala = 1, largur
       return { ...base, type: 'bar', pointStyle: 'rect', backgroundColor: s.padrao ? hachura(c, ctx2d, 8 * escala) : c, borderColor: c, borderWidth: escala, stack: empilhado ? 's' : undefined };
     }
     return {
-      ...base, rotuloFinal: Boolean(s.rotuloFinal), type: 'line', borderColor: c, backgroundColor: c, borderWidth: 3 * escala, borderDash: e.tracejado.map((d) => d * escala), pointStyle: e.marcador,
+      ...base, rotuloFinal: Boolean(s.rotuloFinal), type: 'line', borderColor: c, backgroundColor: c, borderWidth: (s.largura ?? 3) * escala, borderDash: e.tracejado.map((d) => d * escala), pointStyle: e.marcador,
       pointRadius: (spec.tipo === 'degraus' && spec.categorias.length > 24 ? 0 : spec.categorias.length > 24 ? 2 : 5.5) * escala, pointHoverRadius: 7 * escala, stepped: spec.tipo === 'degraus' ? 'after' : false, tension: 0, spanGaps: false,
     };
   });
@@ -223,23 +363,26 @@ function montarConfig(spec, ctx2d, { png = false, fonte = 12, escala = 1, largur
     y: {
       stacked: empilhado, beginAtZero: spec.comecaEmZero ?? spec.tipo.startsWith('barras'),
       title: { display: Boolean(spec.tituloEixo), text: spec.tituloEixo, color: ink, font: fnt, padding: { top: Math.round(fonte * 0.5), bottom: Math.round(fonte * 0.5) } },
-      ticks: { color: ink, callback: (v) => fmt(v), font: fnt }, grid: { color: grade, lineWidth: escala },
+      ticks: { color: ink, callback: (v, _i, ticks) => fmtEixo(v, ticks), font: fnt }, grid: { color: grade, lineWidth: escala },
     },
   };
   const temY2 = spec.series.some((s) => s.eixo === 'y2');
-  if (temY2) escalas.y2 = { position: 'right', ticks: { color: ink, callback: (v) => fmt(v), font: fnt }, grid: { drawOnChartArea: false } };
+  if (temY2) escalas.y2 = { position: 'right', ticks: { color: ink, callback: (v, _i, ticks) => fmtEixo(v, ticks), font: fnt }, grid: { drawOnChartArea: false } };
   const plugins = [pluginRotuloFinal, pluginRotuloDireto, pluginRotuloValor, pluginMarcas, ...(spec.rotulosDegrau ? [pluginRotulos] : [])];
   const opcPlugins = {
     legend: {
+      display: !spec.semLegenda,
       position: 'bottom',
       labels: {
         usePointStyle: true, color: cor('--ink'), font: png ? { family: FAMILIA, size: fonte } : { size: 13 },
         // N2: em tela estreita, o nome longo da série é cortado com reticências para a legenda não sair do quadro
-        generateLabels: png ? undefined : (chart) => {
+        generateLabels: png && !(spec.tipo === 'degraus' && spec.series.length > 1) ? undefined : (chart) => {
           const itens = chart.constructor.defaults.plugins.legend.labels.generateLabels(chart);
-          const maximo = Math.max(12, Math.floor((chart.width - 56) / 7.2));
-          return itens.map((it) => ({ ...it, text: nomeCurto(it.text, maximo) }));
+          const maximo = png ? 200 : Math.max(12, Math.floor((chart.width - 56) / 7.2));
+          // degraus (Evolução): a legenda mostra o traço de cada linha (cheia, tracejada), não um marcador
+          return itens.map((it) => ({ ...it, text: nomeCurto(it.text, maximo), ...(spec.tipo === 'degraus' && spec.series.length > 1 ? { pointStyle: 'line' } : {}) }));
         },
+        ...(spec.tipo === 'degraus' && spec.series.length > 1 ? { boxWidth: png ? fonte * 2.4 : 44 } : {}),
         ...(png ? { boxWidth: fonte * 0.8, boxHeight: fonte * 0.8, padding: fonte } : {}),
       },
     },

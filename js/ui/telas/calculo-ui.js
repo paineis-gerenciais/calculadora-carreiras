@@ -2,7 +2,9 @@
 // falta de base, problemas no estudo, calculando (com progresso e cancelar), erro e cancelado.
 import { horizonte } from '../../motor/validacao.js';
 import { botao, faixa, vazio } from '../componentes.js';
+import { BASE_PRECISA_REIMPORTAR, destinoDoErro } from '../validacao-etapa3.js';
 import { criar, esvaziar, linkRota } from '../dom.js';
+import { aceitarCusto, avisoDeCusto, custoAlto, custoJaAceito } from '../custo-calculo.js';
 import { assinar, calcular, cancelarCalculo, estado, resultadoAtual } from '../estado.js';
 
 /** Nomes das carreiras sem linhas na base. */
@@ -22,11 +24,24 @@ export async function prepararResultado(area, tentarDeNovo) {
     return null;
   }
   if (!estado.validacao.ok) {
-    area.append(faixa('erro', criar('strong', {}, 'O estudo tem problemas e não pode ser calculado.'), ' ', estado.validacao.erros[0].mensagem, ' ', linkRota('Ir para Carreiras', '#/carreiras')));
+    area.append(faixa('erro', criar('strong', {}, 'O estudo tem problemas e não pode ser calculado.'), ' ', estado.validacao.erros[0].mensagem, ' ',
+      estado.validacao.erros[0].codigo === BASE_PRECISA_REIMPORTAR ? linkRota('Ir para a Base de servidores', '#/base') : linkRota(destinoDoErro(estado.validacao.erros[0]).rotulo, destinoDoErro(estado.validacao.erros[0]).rota)));
     return null;
   }
   const atual = resultadoAtual();
   if (atual && !atual.desatualizado) return atual.dados;
+
+  // Custo alto (revisão de segurança, M1): avisa antes de começar; "Cancelar" não calcula nada e "Calcular assim mesmo" segue.
+  const alto = custoJaAceito() ? null : custoAlto(estado.estudo);
+  if (alto) {
+    const recusar = () => {
+      esvaziar(area);
+      area.append(vazio('Cálculo não iniciado', 'Você cancelou antes de começar. Nada foi alterado no estudo.',
+        botao('Calcular assim mesmo', { variante: 'prim', aoClicar: () => { aceitarCusto(); tentarDeNovo(); }, atributos: { id: 'btn-calcular-assim-mesmo' } })));
+    };
+    area.append(avisoDeCusto(alto, { aoAceitar: () => { aceitarCusto(); tentarDeNovo(); }, aoCancelar: recusar }));
+    return null;
+  }
 
   const h = horizonte(estado.estudo);
   const linhas = estado.estudo.carreiras.reduce((s, c) => s + c.base.linhas.length, 0);

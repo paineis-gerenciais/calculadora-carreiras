@@ -1,0 +1,425 @@
+{
+ "formato": "simulador-carreiras/estudo",
+ "versao_formato": 1,
+ "versao_especificacao": "2026-10-23",
+ "exportado_em": "2026-10-23T12:00:00-03:00",
+ "tipo_dados": "ficticio",
+ "estudo": {
+  "nome": "Magistério de Taubaté (modelo, Dados fictícios)",
+  "mes_posicao": "2026-12",
+  "exercicios": 3,
+  "revisoes_gerais": [
+   {
+    "mes": "2024-04",
+    "percentual": "4"
+   },
+   {
+    "mes": "2026-12",
+    "percentual": "2.5"
+   }
+  ],
+  "encargos_patronais": "20",
+  "taxa_saida_anual": "0",
+  "tolerancia_conferencia": "0.01",
+  "decimo_terceiro": {
+   "ativo": true,
+   "mes_primeira_parcela": null,
+   "pct_primeira_parcela": "50"
+  },
+  "ferias_terco": {
+   "ativo": true,
+   "distribuicao": "uniforme",
+   "meses": []
+  },
+  "encargos_incidem": {
+   "decimo_terceiro": true,
+   "terco_ferias": false
+  },
+  "fixa_integra_remuneracao": true,
+  "notas": "MODELO: magistério municipal de Taubaté (SP). A base de servidores é FICTÍCIA (Dados fictícios); a tabela é a da LC 512/2023 (Anexo Único, hora-aula de R$ 26,65 a R$ 43,47), com selo A CONFERIR pelo usuário.\nPREMISSAS (a lei não responde): (1) a tabela vale desde 01/2024, porque o art. 29, de vigência, foi vetado; (2) jornada de 24 h e 48 h semanais e mês de 4,5 semanas (LC 180/2007, arts. 26 e 36): 108 e 216 horas-aula por mês; substitutos (12 h) fora; (3) revisões gerais de 4% em 04/2024 (Lei 5.931/2024) e de 2,5% em 12/2026 (Lei 6.320/2026) sobre a hora-aula, arredondadas ao centavo a cada revisão (regra do simulador; a lei não diz); nenhuma revisão de 2025 foi achada; (4) progressão horizontal: 1 etapa a cada 24 meses, êxito de 100% (todos têm frequência de 90% ou mais e conceito Bom ou Excelente); o primeiro intervalo é de 24 meses e o estágio probatório (art. 10, II) não foi modelado; a etapa VIII é o topo (a lei não diz o que vem depois); (5) progressão vertical (nível, por titulação): a lei não dá prazo nem taxa; a trilha vem com êxito de 0%, ajuste com a taxa da rede.\nFORA DO MODELO, até haver confirmação: anuênio de 2% (art. 23 da LC 512, declarado inconstitucional pelo TJSP em 29/01/2025), progressão anual por tempo de serviço (LC 1/1990, arts. 158 e 159) e sexta-parte (Lei Orgânica, art. 91, III). 13º, 1/3 de férias e encargos de 20% são padrões do simulador, não de Taubaté."
+ },
+ "carreiras": [
+  {
+   "id": "f83be6a25cbf",
+   "nome": "Magistério de Taubaté (Dados fictícios)",
+   "base": {
+    "colunas": [
+     "codigo_registro",
+     "carga_horaria",
+     "posicao_eixo1",
+     "posicao_eixo2",
+     "meses_cumpridos_eixo1",
+     "meses_cumpridos_eixo2",
+     "quantidade",
+     "tempo_servico_meses",
+     "titulacao",
+     "valor_parcela_fixa"
+    ],
+    "linhas": [
+     [
+      "TAU-01",
+      24,
+      "A",
+      "I",
+      0,
+      0,
+      40,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-02",
+      24,
+      "A",
+      "I",
+      0,
+      12,
+      30,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-03",
+      24,
+      "A",
+      "II",
+      0,
+      18,
+      25,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-04",
+      24,
+      "A",
+      "III",
+      0,
+      23,
+      20,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-05",
+      24,
+      "B",
+      "IV",
+      0,
+      6,
+      18,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-06",
+      24,
+      "B",
+      "VII",
+      0,
+      0,
+      10,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-07",
+      24,
+      "C",
+      "V",
+      0,
+      10,
+      12,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-08",
+      24,
+      "D",
+      "VI",
+      0,
+      0,
+      6,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-09",
+      24,
+      "D",
+      "VIII",
+      0,
+      0,
+      5,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-10",
+      24,
+      "A",
+      "VIII",
+      0,
+      0,
+      4,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-11",
+      24,
+      "C",
+      "VIII",
+      12,
+      0,
+      3,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-12",
+      48,
+      "A",
+      "I",
+      0,
+      0,
+      10,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-13",
+      48,
+      "B",
+      "III",
+      0,
+      20,
+      8,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-14",
+      48,
+      "C",
+      "VI",
+      0,
+      0,
+      6,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-15",
+      48,
+      "D",
+      "VII",
+      0,
+      12,
+      4,
+      0,
+      null,
+      null
+     ],
+     [
+      "TAU-16",
+      48,
+      "D",
+      "VIII",
+      0,
+      0,
+      3,
+      0,
+      null,
+      null
+     ]
+    ]
+   },
+   "cenarios": [
+    {
+     "id": "atual",
+     "nome": "Cenário atual",
+     "papel": "atual",
+     "regras": {
+      "eixos": [
+       {
+        "nome": "Nível",
+        "rotulos": [
+         "A",
+         "B",
+         "C",
+         "D"
+        ]
+       },
+       {
+        "nome": "Etapa",
+        "rotulos": [
+         "I",
+         "II",
+         "III",
+         "IV",
+         "V",
+         "VI",
+         "VII",
+         "VIII"
+        ]
+       }
+      ],
+      "versoes": [
+       {
+        "inicio_vigencia": "2024-01",
+        "referencia_valores": "2024-01",
+        "tabelas": [
+         {
+          "carga_horaria": 24,
+          "modo": "digitada",
+          "valores": [
+           [
+            "26.65",
+            "27.18",
+            "27.73",
+            "28.28",
+            "28.85",
+            "29.42",
+            "30.01",
+            "30.61"
+           ],
+           [
+            "28.51",
+            "29.08",
+            "29.66",
+            "30.26",
+            "30.86",
+            "31.48",
+            "32.11",
+            "32.75"
+           ],
+           [
+            "32.24",
+            "32.88",
+            "33.54",
+            "34.21",
+            "34.90",
+            "35.60",
+            "36.31",
+            "37.03"
+           ],
+           [
+            "37.84",
+            "38.60",
+            "39.37",
+            "40.16",
+            "40.96",
+            "41.78",
+            "42.61",
+            "43.47"
+           ]
+          ]
+         },
+         {
+          "carga_horaria": 48,
+          "modo": "digitada",
+          "valores": [
+           [
+            "26.65",
+            "27.18",
+            "27.73",
+            "28.28",
+            "28.85",
+            "29.42",
+            "30.01",
+            "30.61"
+           ],
+           [
+            "28.51",
+            "29.08",
+            "29.66",
+            "30.26",
+            "30.86",
+            "31.48",
+            "32.11",
+            "32.75"
+           ],
+           [
+            "32.24",
+            "32.88",
+            "33.54",
+            "34.21",
+            "34.90",
+            "35.60",
+            "36.31",
+            "37.03"
+           ],
+           [
+            "37.84",
+            "38.60",
+            "39.37",
+            "40.16",
+            "40.96",
+            "41.78",
+            "42.61",
+            "43.47"
+           ]
+          ]
+         }
+        ]
+       }
+      ],
+      "trilhas": [
+       {
+        "id": "etapa",
+        "eixo": 2,
+        "passos": 1,
+        "intersticio_meses": 24,
+        "taxa_exito": "100",
+        "atraso_efeito_meses": 0,
+        "regra_posicao_outro_eixo": "manter"
+       },
+       {
+        "id": "nivel",
+        "eixo": 1,
+        "passos": 1,
+        "intersticio_meses": 12,
+        "taxa_exito": "0",
+        "atraso_efeito_meses": 0,
+        "regra_posicao_outro_eixo": "manter"
+       }
+      ],
+      "nao_acumulacao": [],
+      "parcelas": []
+     }
+    }
+   ],
+   "cargas_horarias": [
+    24,
+    48
+   ],
+   "unidade_valor": "hora_aula",
+   "horas_aula_mes": [
+    {
+     "carga_horaria": 24,
+     "horas": "108.00"
+    },
+    {
+     "carga_horaria": 48,
+     "horas": "216.00"
+    }
+   ]
+  }
+ ]
+}

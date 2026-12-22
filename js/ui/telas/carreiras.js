@@ -1,98 +1,138 @@
-// T2. Cadastro da carreira (F1; CA-01 a CA-04, CA-22, CA-24): estrutura, tabela, trilhas, parcelas, versões e revisão geral.
-// Edita o estudo aberto direto no modelo JSON v1 (estado.editar); o motor valida e cada campo mostra o motivo do erro.
+// T2. Cadastro da carreira (F1; CA-01 a CA-04, CA-22, CA-24; redesign v2, parte 2): uma página só, com índice lateral e o estado
+// de cada seção (Pronto, Falta, Opcional ou N problemas): estrutura (com cargas horárias e hora-aula), tabela (por carga e por
+// fator), trilhas (com primeiro interstício, ganho depois do topo e estágio), parcelas, versões e revisão geral.
+// Edita o estudo aberto direto no modelo JSON (estado.editar); o motor valida e cada campo mostra o motivo do erro.
+// Abaixo de 860 px a página é só de leitura (campos desabilitados, com o aviso "Edite pelo computador"; spec D10).
 import { LIMITES } from '../../motor/constantes.js';
 import { mesValido } from '../../motor/numero.js';
 import { mostrarAvisoPendente } from '../avisos.js';
 import {
-  abas, acoes, botao, campo, confirmar, abrirDialogo, faixa, Formulario, nomeDoCaminho, razao, secao, selo, semCaminho, tabela,
+  acoes, botao, campo, comoCartoes, confirmar, abrirDialogo, faixa, Formulario, nomeDoCaminho, razao, selo, semCaminho, subsecao, tabela,
 } from '../componentes.js';
-import { criar, esvaziar } from '../dom.js';
+import { SECOES, alvoDoCaminho, ehValorDeExemplo, estadoDasSecoes, secaoDoCaminho } from '../completude.js';
+import { anexar, criar, esvaziar, linkRota } from '../dom.js';
 import { assinar, editar, estado } from '../estado.js';
+import { aplicarLeitura } from '../leitura.js';
+import { textoColunasFaltantes } from '../importacao.js';
 import { campoParaDecimal, decimalParaCampo, reais } from '../formatar.js';
 import {
-  MAX_PROPOSTAS, ajustarRegras, carreiraNova, cenarioDuplicado, lerRotulos, somarMeses, tabelaDaVersao, versaoDuplicada,
+  MAX_PROPOSTAS, ajustarRegras, cargasDaCarreira, carreiraNova, cenarioDuplicado, idsDeTrilhasDaCarreira, lerRotulos, somarMeses, tabelaDaVersao, tabelaDe,
+  tabelasDaVersaoUi, versaoDuplicada,
 } from '../modelo.js';
+import { assinarSelecao, avisarSelecao, normalizarSelecao, sel } from '../selecao.js';
 import { campoModelo } from './campos-modelo.js';
+import { painelCargas } from './carreiras-cargas.js';
+import { painelVpni, painelSuspensoes } from './carreiras-etapa3.js';
+import { painelMovimentacao } from './carreiras-etapa6.js';
+import { painelCargos, painelEnquadramentoAvancado, painelEventos } from './carreiras-etapa4.js';
+import { faixaImpacto } from './carreiras-impacto.js';
 import { painelParcelas, painelTrilhas } from './carreiras-regras.js';
 import { painelTabela } from './carreiras-tabela.js';
 
-const sel = { estudo: null, a: 0, b: 0, aba: 'estrutura', versao: 0 };
-
-/** Seleciona carreira e cenário antes de abrir a tela (ex.: depois de duplicar um cenário na projeção). */
-export function selecionarCenario(a, b, aba = 'estrutura') {
-  Object.assign(sel, { estudo: estado.estudo, a, b, aba, versao: 0 });
+/** Seleciona carreira e cenário antes de abrir a tela (ex.: depois de duplicar um cenário na projeção). `secao`: seção a mostrar. */
+export function selecionarCenario(a, b, secao = 'estrutura') {
+  normalizarSelecao();
+  Object.assign(sel, { a, b, versao: 0, carga: 0, aba: secao });
+  normalizarSelecao();
+  avisarSelecao();
 }
 
-const ABAS = [
-  { id: 'estrutura', titulo: '1 Estrutura' }, { id: 'tabela', titulo: '2 Tabela' }, { id: 'trilhas', titulo: '3 Trilhas' },
-  { id: 'parcelas', titulo: '4 Parcelas' }, { id: 'versoes', titulo: '5 Versões' }, { id: 'revisao', titulo: '6 Revisão geral' },
-];
-
-function normalizar() {
-  if (sel.estudo !== estado.estudo) Object.assign(sel, { estudo: estado.estudo, a: 0, b: 0, aba: 'estrutura', versao: 0 });
-  const cs = estado.estudo.carreiras;
-  sel.a = Math.min(sel.a, cs.length - 1);
-  sel.b = Math.min(sel.b, cs[sel.a].cenarios.length - 1);
-  sel.versao = Math.min(sel.versao, cs[sel.a].cenarios[sel.b].regras.versoes.length - 1);
-}
-
-/** Seleção ligada ao caminho de um erro: devolve { a, b, aba, versao } ou null. */
+/** Seleção ligada ao caminho de um erro: { a, b, secao } ou null (erro da base ou de algo que a tela não edita). */
 export function destinoDoCaminho(caminho) {
-  const m = /^carreiras\[(\d+)\](?:\.cenarios\[(\d+)\])?(.*)$/.exec(caminho);
-  if (!m) return /^estudo\.revisoes_gerais/.test(caminho) ? { aba: 'revisao' } : null;
-  const resto = m[3];
-  const v = /versoes\[(\d+)\]/.exec(resto);
-  if (/\.base(\.|$)/.test(resto)) return null;
-  let aba = 'estrutura';
-  if (/\.regras\.versoes\[\d+\]\.(valores|gerador)/.test(resto)) aba = 'tabela';
-  else if (/\.regras\.versoes/.test(resto)) aba = 'versoes';
-  else if (/\.regras\.(trilhas|nao_acumulacao)/.test(resto)) aba = 'trilhas';
-  else if (/\.regras\.parcelas/.test(resto)) aba = 'parcelas';
-  return { a: Number(m[1]), b: m[2] === undefined ? 0 : Number(m[2]), aba, versao: v ? Number(v[1]) : undefined };
+  const secao = secaoDoCaminho(caminho);
+  if (!secao) return null;
+  const alvo = alvoDoCaminho(caminho);
+  return { a: alvo?.a, b: alvo?.b ?? undefined, secao };
 }
+
+const ESTADO_SELO = { pronto: (t) => selo(t, 'ok'), falta: (t) => selo(t, 'aviso'), opcional: (t) => selo(t, 'neutro'), erro: (t) => selo(t, 'erro') };
+const ICONE_IX = { pronto: '✔', falta: '▲', opcional: '○', erro: '✖' };
 
 export function telaCarreiras(container) {
-  normalizar();
+  normalizarSelecao();
   mostrarAvisoPendente(container);
-  const formulario = new Formulario();
-  const topo = criar('div', { class: 'seletores' });
+  const raiz = criar('div', { class: 'carr' });
+  const indiceNo = criar('nav', { class: 'indice', 'aria-label': 'Seções desta página' });
+  const corpoNo = criar('div', { class: 'carr-corpo' });
+  const avisosNo = criar('div', { class: 'carr-avisos' });
+  const colunasNo = criar('div', { class: 'aviso-colunas' });
   const resumoNo = criar('div', { class: 'resumo-erros' });
-  const abasNo = criar('div');
-  container.append(topo, resumoNo, abasNo);
+  const edicao = criar('fieldset', { class: 'edicao' }, criar('legend', { class: 'so-leitor' }, 'Regras da carreira'));
+  const topo = criar('div', { class: 'seletores' });
+  const secoesNo = criar('div', { class: 'secoes' });
+  edicao.append(topo, secoesNo);
+  corpoNo.append(avisosNo, colunasNo, resumoNo, edicao);
+  raiz.append(indiceNo, corpoNo);
+  const impactoNo = criar('div', { class: 'carr-impacto' });
+  container.append(raiz, impactoNo);
 
   const carreira = () => estado.estudo.carreiras[sel.a];
   const cenario = () => carreira().cenarios[sel.b];
   const regras = () => cenario().regras;
   const P = () => `carreiras[${sel.a}].cenarios[${sel.b}]`;
-  let painelAtual = null;
-  let painelFn = null;
+  let secoes = {};
+  const mq = window.matchMedia('(max-width: 859px)');
 
-  const amb = {
-    sel, formulario, carreira, cenario, regras, P,
+  const ambBase = {
+    sel, carreira, cenario, regras, P,
     estudo: () => estado.estudo,
     mudar: (fn, op) => editar(fn, op),
-    /** Redesenha o painel da aba atual (depois de mudança de estrutura). */
-    redesenhar: () => { if (painelFn) painelFn(); },
+    aplicarErros: () => atualizarErros(),
+    irParaSecao: (id) => irParaSecao(id),
+    redesenharSecao: (id) => redesenharSecao(id),
+  };
+  const ambDe = (id) => ({ ...ambBase, formulario: secoes[id].form, redesenhar: () => redesenharSecao(id) });
+
+  // ------------------------------------------------------------- estados das seções
+  const atualizarEstados = () => {
+    esvaziar(colunasNo);
+    const faltam = textoColunasFaltantes(carreira());
+    if (faltam) {
+      colunasNo.append(faixa('aviso', criar('strong', {}, 'A base gravada precisa ser importada de novo.'), ' ', faltam, ' ', linkRota('Ir para Base', '#/base')));
+    }
+    const est = estadoDasSecoes(estado.estudo, sel.a, sel.b, estado.validacao.erros);
+    for (const s of SECOES) {
+      const x = est[s.id];
+      const sc = secoes[s.id];
+      if (!sc) continue;
+      esvaziar(sc.chip);
+      sc.chip.append(ESTADO_SELO[x.estado](x.texto));
+      esvaziar(sc.ixEstado);
+      sc.ixEstado.className = `ix-estado ix-${x.estado}`;
+      sc.ixEstado.append(criar('span', { 'aria-hidden': 'true' }, `${ICONE_IX[x.estado]} `), x.texto);
+    }
   };
 
   // ------------------------------------------------------------- resumo de problemas
+  const irParaSecao = (id) => {
+    const sc = secoes[id];
+    if (!sc) return;
+    sc.no.scrollIntoView({ block: 'start' });
+    sc.titulo.focus({ preventScroll: true });
+    for (const x of Object.values(secoes)) x.ix.setAttribute('aria-current', x === sc ? 'true' : 'false');
+  };
   const irPara = (caminho) => {
     const d = destinoDoCaminho(caminho);
     if (!d) return;
-    if (d.a !== undefined) { sel.a = d.a; sel.b = d.b; }
-    if (d.versao !== undefined) sel.versao = d.versao;
-    normalizar();
-    desenharTudo(d.aba);
-    setTimeout(() => formulario.focar(caminho), 0);
+    const mudou = (d.a !== undefined && d.a !== sel.a) || (d.b !== undefined && d.b !== sel.b);
+    if (mudou) {
+      sel.a = d.a ?? sel.a; sel.b = d.b ?? sel.b; sel.versao = 0; sel.carga = 0;
+      avisarSelecao();
+    }
+    irParaSecao(d.secao);
+    setTimeout(() => { for (const sc of Object.values(secoes)) sc.form.focar(caminho); }, 0);
   };
   const atualizarErros = () => {
     const erros = estado.validacao.erros;
-    formulario.aplicar(erros);
+    for (const sc of Object.values(secoes)) sc.form.aplicar(erros);
     esvaziar(resumoNo);
+    atualizarEstados();
     if (!erros.length) return;
     const itens = erros.slice(0, 12).map((e) => {
       const texto = `${nomeDoCaminho(e.caminho)}: ${semCaminho(e.mensagem)}`;
-      return criar('li', {}, destinoDoCaminho(e.caminho) ? botao(texto, { variante: 'link', aoClicar: () => irPara(e.caminho) }) : texto);
+      const eBase = /\.base(\.|\[|$)/.test(e.caminho);
+      return criar('li', {}, destinoDoCaminho(e.caminho) ? botao(texto, { variante: 'link', aoClicar: () => irPara(e.caminho) })
+        : eBase ? [texto, ' ', linkRota('Ir para Base', '#/base')] : texto);
     });
     resumoNo.append(criar('div', { class: 'faixa faixa-erro', role: 'alert' },
       criar('span', { 'aria-hidden': 'true' }, '✖'),
@@ -101,27 +141,22 @@ export function telaCarreiras(container) {
         criar('ul', { class: 'lista-simples' }, itens, erros.length > 12 ? criar('li', {}, `E mais ${erros.length - 12}.`) : null))));
   };
 
-  // ------------------------------------------------------------- seletores
+  // ------------------------------------------------------------- seletores e ações da carreira
   const desenharTopo = () => {
     esvaziar(topo);
     const cs = estado.estudo.carreiras;
     const selCar = campo({
-      rotulo: 'Carreira', tipo: 'selecao', valor: String(sel.a), classe: 'campo-curto',
+      rotulo: 'Carreira', tipo: 'selecao', valor: String(sel.a), classe: 'campo-curto campo-leitura-ok',
       opcoes: cs.map((c, i) => ({ valor: String(i), texto: c.nome })),
-      aoMudar: (v) => { sel.a = Number(v); sel.b = 0; sel.versao = 0; desenharTudo(); },
+      aoMudar: (v) => { Object.assign(sel, { a: Number(v), b: 0, versao: 0, carga: 0 }); avisarSelecao(); },
     });
     const cens = carreira().cenarios;
-    const selCen = campo({
-      rotulo: 'Cenário', tipo: 'selecao', valor: String(sel.b), classe: 'campo-curto',
-      opcoes: cens.map((c, i) => ({ valor: String(i), texto: c.papel === 'atual' ? `${c.nome} (atual)` : c.nome })),
-      aoMudar: (v) => { sel.b = Number(v); sel.versao = 0; desenharTudo(); },
-    });
     const nProp = cens.filter((c) => c.papel === 'proposta').length;
-    const bNova = botao('Nova carreira', {
+    const bNova = botao('Nova carreira', { grava: true,
       desabilitado: cs.length >= LIMITES.carreiras, atributos: { id: 'btn-nova-carreira' },
       aoClicar: () => dialogoNovaCarreira(),
     });
-    const bExc = botao('Excluir carreira', {
+    const bExc = botao('Excluir carreira', { grava: true,
       variante: 'perigo', desabilitado: cs.length < 2, atributos: { id: 'btn-excluir-carreira' },
       aoClicar: async () => {
         const ok = await confirmar({
@@ -131,41 +166,53 @@ export function telaCarreiras(container) {
         if (!ok) return;
         const id = carreira().id;
         editar((e) => { e.carreiras.splice(sel.a, 1); }, { removerCarreira: id });
-        sel.a = 0; sel.b = 0; sel.versao = 0;
-        desenharTudo();
+        Object.assign(sel, { a: 0, b: 0, versao: 0, carga: 0 });
+        avisarSelecao();
       },
     });
-    const bDup = botao('Duplicar cenário', {
+    const bDup = botao('Duplicar cenário', { grava: true,
       desabilitado: nProp >= MAX_PROPOSTAS, atributos: { id: 'btn-duplicar-cenario' },
       aoClicar: () => {
         const novo = cenarioDuplicado(estado.estudo, carreira(), cenario().id);
         if (!novo) return;
         editar((e) => { e.carreiras[sel.a].cenarios.push(novo); });
-        sel.b = carreira().cenarios.length - 1;
-        sel.versao = 0;
-        desenharTudo('estrutura');
+        Object.assign(sel, { b: carreira().cenarios.length - 1, versao: 0, carga: 0 });
+        avisarSelecao();
       },
     });
-    const bExcCen = botao('Excluir cenário', {
+    const bExcCen = botao('Excluir cenário', { grava: true,
       variante: 'perigo', desabilitado: cenario().papel === 'atual', atributos: { id: 'btn-excluir-cenario' },
       aoClicar: async () => {
         const ok = await confirmar({ titulo: 'Excluir cenário', texto: `Excluir o cenário "${cenario().nome}"?`, confirmar: 'Excluir cenário', perigo: true });
         if (!ok) return;
         editar((e) => { e.carreiras[sel.a].cenarios.splice(sel.b, 1); });
-        sel.b = 0; sel.versao = 0;
-        desenharTudo();
+        Object.assign(sel, { b: 0, versao: 0, carga: 0 });
+        avisarSelecao();
       },
     });
-    topo.append(
-      criar('div', { class: 'grade g2' }, selCar.no, selCen.no),
-      acoes(bNova, bExc, bDup, nProp >= MAX_PROPOSTAS ? razao(bDup, `No máximo ${MAX_PROPOSTAS} propostas por carreira.`) : null,
-        bExcCen, cenario().papel === 'atual' ? razao(bExcCen, 'O cenário atual não pode ser excluído.') : null,
-        cs.length < 2 ? razao(bExc, 'O estudo precisa de ao menos uma carreira.') : null));
+    // Topo enxuto: carreira, "Nova carreira" (primário) e as ações menos usadas num menu "Mais ações".
+    const razoes = [
+      nProp >= MAX_PROPOSTAS ? razao(bDup, `No máximo ${MAX_PROPOSTAS} propostas por carreira.`) : null,
+      cenario().papel === 'atual' ? razao(bExcCen, 'O cenário atual não pode ser excluído.') : null,
+      cs.length < 2 ? razao(bExc, 'O estudo precisa de ao menos uma carreira.') : null,
+    ];
+    const menuAcoes = criar('details', { class: 'menu-acoes', id: 'menu-acoes-carreira' },
+      criar('summary', {}, 'Mais ações'),
+      criar('div', { class: 'menu-acoes-lista' }, bDup, razoes[0], bExcCen, razoes[1], bExc, razoes[2]));
+    const fecharMenu = () => { menuAcoes.open = false; };
+    menuAcoes.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuAcoes.open) { fecharMenu(); menuAcoes.querySelector('summary').focus(); } });
+    menuAcoes.addEventListener('focusout', (e) => { if (menuAcoes.open && !menuAcoes.contains(e.relatedTarget) && e.relatedTarget) fecharMenu(); });
+    for (const b of menuAcoes.querySelectorAll('button')) b.addEventListener('click', fecharMenu);
+    selCar.no.classList.add('campo-carreira-topo');
+    topo.append(criar('div', { class: 'topo-carreira' }, selCar.no, bNova, menuAcoes));
+    if (cenario().papel === 'atual') {
+      topo.append(criar('p', { class: 'nota-atual small' }, criar('strong', {}, 'Cenário atual: '), 'a mudança vale para todas as propostas. Para testar uma ideia sem mexer nele, use "+ Nova proposta".'));
+    }
   };
 
   const dialogoNovaCarreira = () => {
     const nome = campo({ rotulo: 'Nome da carreira', maxlength: 80, ajuda: 'Igual ao valor da coluna "carreira" da planilha da base.' });
-    abrirDialogo({
+    const dlg = abrirDialogo({
       titulo: 'Nova carreira', corpo: nome.no,
       acoes: [{ texto: 'Cancelar' }, {
         texto: 'Criar carreira', variante: 'prim', manter: true,
@@ -178,48 +225,130 @@ export function telaCarreiras(container) {
             return false;
           }
           editar((e) => { e.carreiras.push(carreiraNova(n, e.estudo.mes_posicao)); });
-          sel.a = estado.estudo.carreiras.length - 1; sel.b = 0; sel.versao = 0;
+          Object.assign(sel, { a: estado.estudo.carreiras.length - 1, b: 0, versao: 0, carga: 0 });
           fechar();
-          desenharTudo('estrutura');
+          avisarSelecao();
+          // QA B2: o foco vai ao primeiro campo da seção Estrutura da carreira nova, não a um campo qualquer.
+          secoes.estrutura?.corpo.querySelector('input:not(:disabled), textarea:not(:disabled)')?.focus();
           return undefined;
         },
       }],
     });
+    // Enter no campo do nome cria a carreira (um clique a menos).
+    nome.entrada.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); dlg.rodape.querySelector('.btn-prim')?.click(); }
+    });
     nome.entrada.focus();
   };
 
-  // ------------------------------------------------------------- painéis
+  // ------------------------------------------------------------- seções
   const paineis = {
-    estrutura: (p) => painelEstrutura(p, amb),
-    tabela: (p) => painelTabela(p, amb),
-    trilhas: (p) => painelTrilhas(p, amb),
-    parcelas: (p) => painelParcelas(p, amb),
-    versoes: (p) => painelVersoes(p, amb),
-    revisao: (p) => painelRevisao(p, amb),
+    estrutura: (p, amb) => painelEstrutura(p, amb),
+    tabela: (p, amb) => {
+      if (ehValorDeExemplo(regras())) {
+        p.append(faixa('info', criar('strong', {}, 'Valores de exemplo.'), ' Esta carreira usa o valor-base de modelo (R$ 1.000,00). Troque pela tabela da lei antes de calcular.'));
+      }
+      painelTabela(p, amb);
+    },
+    trilhas: (p, amb) => painelTrilhas(p, amb),
+    parcelas: (p, amb) => painelParcelas(p, amb),
+    versoes: (p, amb) => painelVersoes(p, amb),
+    revisao: (p, amb) => painelRevisao(p, amb),
+    vpni: (p, amb) => painelVpni(p, amb),
+    suspensoes: (p, amb) => painelSuspensoes(p, amb),
+    eventos: (p, amb) => painelEventos(p, amb),
+    cargos: (p, amb) => painelCargos(p, amb),
+    movimentacao: (p, amb) => painelMovimentacao(p, amb),
+  };
+  /** O que, fora da própria seção, muda o desenho dela: se mudar, a seção se redesenha (sem tirar o foco de quem está digitando). */
+  const assinaturas = {
+    estrutura: () => JSON.stringify(cenario().regras.eixos.map((x) => x.nome)),
+    tabela: () => JSON.stringify([regras().eixos, cargasDaCarreira(carreira()), regras().versoes.map((v) => v.inicio_vigencia)]),
+    trilhas: () => JSON.stringify([regras().eixos.map((e) => e.nome), regras().trilhas.map((t) => [t.id, t.eixo])]),
+    parcelas: () => JSON.stringify([Boolean(regras().estagio), regras().parcelas.map((x) => [x.tipo, x.nome])]),
+    versoes: () => JSON.stringify([regras().versoes.map((v) => [v.inicio_vigencia, tabelasDaVersaoUi(v).length]), cenario().inicio_vigencia, estado.estudo.estudo.mes_posicao]),
+    revisao: () => '',
+    vpni: () => '',
+    suspensoes: () => JSON.stringify(idsDeTrilhasDaCarreira(carreira())),
+    eventos: () => JSON.stringify([regras().trilhas.map((t) => t.id), regras().parcelas.map((x) => [x.nome, x.tipo, x.integra_remuneracao]), estado.estudo.estudo.mes_posicao]),
+    cargos: () => JSON.stringify(regras().eixos.map((e) => e.rotulos)),
+    movimentacao: () => JSON.stringify(carreira().cenarios.map((c) => c.regras.eixos.map((e) => [e.nome, e.rotulos]))),
   };
 
-  let comAbas = null;
-  const desenharTudo = (aba = sel.aba) => {
-    normalizar();
-    sel.aba = aba;
+  function desenharSecao(id) {
+    const sc = secoes[id];
+    sc.form.limpar();
+    esvaziar(sc.corpo);
+    paineis[id](sc.corpo, ambDe(id));
+    sc.sig = assinaturas[id]();
+    aplicarLeitura(sc.corpo, mq.matches);
+  }
+
+  function redesenharSecao(id) {
+    const sc = secoes[id];
+    const foco = sc.corpo.contains(document.activeElement) ? document.activeElement : null;
+    const alvos = () => [...sc.corpo.querySelectorAll('input, select, textarea, button, summary')];
+    const posicao = foco ? alvos().indexOf(foco) : -1;
+    desenharSecao(id);
+    atualizarErros();
+    if (posicao >= 0) alvos()[Math.min(posicao, alvos().length - 1)]?.focus();
+  }
+
+  const montarSecoes = () => {
+    esvaziar(indiceNo);
+    esvaziar(secoesNo);
+    secoes = {};
+    for (const s of SECOES) {
+      const titulo = criar('h2', { id: `h-${s.id}`, tabindex: '-1' }, s.titulo);
+      const chip = criar('span', { class: 'secao-estado' });
+      const corpo = criar('div', { class: 'secao-corpo' });
+      const no = criar('section', { class: 'cartao secao-carr', id: `s-${s.id}`, 'aria-labelledby': `h-${s.id}`, 'data-secao': s.id },
+        criar('div', { class: 'secao-cab' }, titulo, chip), corpo);
+      const ixEstado = criar('span', { class: 'ix-estado' });
+      const ix = criar('button', { type: 'button', class: 'indice-item', 'aria-current': 'false', 'data-ir': s.id }, criar('span', { class: 'ix-rotulo' }, s.titulo.replace(/^\d+\.\s*/, '')), ixEstado);
+      ix.addEventListener('click', () => irParaSecao(s.id));
+      indiceNo.append(ix);
+      secoesNo.append(no);
+      secoes[s.id] = { no, titulo, chip, corpo, ix, ixEstado, form: new Formulario(), sig: '' };
+    }
+  };
+
+  const desenharTudo = () => {
+    normalizarSelecao();
     desenharTopo();
-    esvaziar(abasNo);
-    comAbas = abas({
-      rotulo: 'Partes da carreira', itens: ABAS, ativa: aba,
-      aoTrocar: (id, painel) => {
-        sel.aba = id;
-        painelAtual = painel;
-        painelFn = () => { formulario.limpar(); esvaziar(painel); paineis[id](painel); atualizarErros(); };
-        painelFn();
-      },
-    });
-    abasNo.append(comAbas.lista, comAbas.painel);
+    esvaziar(avisosNo);
+    anexar(avisosNo,
+      criar('div', { class: 'aviso-cel' }, faixa('info', criar('strong', {}, 'Edite pelo computador.'), ' No celular esta tela é só de leitura. Nada se perde.')));
+    montarSecoes();
+    for (const s of SECOES) desenharSecao(s.id);
+    aplicarLeitura(topo, mq.matches);
     atualizarErros();
   };
-  desenharTudo();
 
-  const parar = assinar((tipo) => { if (tipo === 'estudo') atualizarErros(); });
-  return () => parar();
+  const aoMudarLargura = () => { aplicarLeitura(edicao, mq.matches); };
+  mq.addEventListener('change', aoMudarLargura);
+
+  let pararSelecao = () => {};
+  desenharTudo();
+  if (sel.aba && sel.aba !== 'estrutura' && secoes[sel.aba]) {
+    const alvo = sel.aba;
+    setTimeout(() => irParaSecao(alvo), 0);
+  }
+  sel.aba = 'estrutura';
+  pararSelecao = assinarSelecao(() => { desenharTudo(); });
+
+  const parar = assinar((tipo) => {
+    if (tipo !== 'estudo') return;
+    atualizarErros();
+    for (const s of SECOES) {
+      const sc = secoes[s.id];
+      if (!sc || sc.corpo.contains(document.activeElement)) continue;
+      const nova = assinaturas[s.id]();
+      if (nova !== sc.sig) { desenharSecao(s.id); atualizarErros(); }
+    }
+  });
+  const pararImpacto = faixaImpacto(impactoNo);
+  return () => { parar(); pararSelecao(); pararImpacto(); mq.removeEventListener('change', aoMudarLargura); };
 }
 
 // ----------------------------------------------------------------------------- 1 Estrutura
@@ -239,11 +368,12 @@ function painelEstrutura(p, amb) {
   const nomeCen = campoModelo(amb, `${base}.nome`, {
     rotulo: 'Nome do cenário', maxlength: 80, ler: () => cen.nome, escrever: (e, v) => { e.carreiras[a].cenarios[b].nome = v.trim(); },
   });
-  p.append(secao('Identificação', criar('div', { class: 'grade g2' }, nomeCar.no, nomeCen.no)));
+  p.append(subsecao('Identificação', criar('div', { class: 'grade g2' }, nomeCar.no, nomeCen.no)));
 
-  const eixosSec = secao('Eixos e posições');
+  if (proposta) p.append(blocoProposta(amb, base, a, b));
+
+  const eixosSec = subsecao('Eixos e posições');
   const grade = criar('div', { class: 'grade g2' });
-  const contagens = [];
   for (let k = 0; k < 2; k++) {
     const eixo = cen.regras.eixos[k];
     const nome = campoModelo(amb, `${base}.regras.eixos[${k}].nome`, {
@@ -263,43 +393,18 @@ function painelEstrutura(p, amb) {
     });
     const atualizarConta = () => { conta.textContent = `${amb.regras().eixos[k].rotulos.length} posições.`; };
     atualizarConta();
-    rot.entrada.addEventListener('change', () => { atualizarConta(); previa(); });
-    nome.entrada.addEventListener('change', () => previa());
-    contagens.push(atualizarConta);
+    rot.entrada.addEventListener('change', atualizarConta);
     grade.append(criar('div', {}, nome.no, rot.no));
   }
-  eixosSec.append(grade);
+  eixosSec.append(grade, criar('p', { class: 'small muted' }, 'A matriz com os valores fica na seção "Tabela de vencimentos", logo abaixo.'));
   p.append(eixosSec);
 
-  if (proposta) p.append(blocoProposta(amb, base, a, b));
-
-  const secPrevia = secao('Pré-visualização da matriz');
-  const previaNo = criar('div');
-  secPrevia.append(criar('p', { class: 'small muted' }, 'Os rótulos aparecem como serão exibidos nas tabelas e gráficos. Os valores vêm da versão 1 da tabela.'), previaNo);
-  p.append(secPrevia);
-  function previa() {
-    esvaziar(previaNo);
-    const r = amb.regras();
-    const rot1 = r.eixos[0].rotulos;
-    const rot2 = r.eixos[1].rotulos;
-    const t = tabelaDaVersao(r.versoes[0], r.eixos);
-    previaNo.append(tabela({
-      legenda: `Matriz ${r.eixos[0].nome} × ${r.eixos[1].nome} (R$)`,
-      colunas: [{ texto: `${r.eixos[0].nome} \\ ${r.eixos[1].nome}` }, ...rot2.map((x) => ({ texto: x, num: true }))],
-      linhas: rot1.map((x, i) => [x, ...rot2.map((_, j) => (t.ok ? reais(t.matriz[i]?.[j]) : '-'))]),
-      classe: 'matriz',
-    }));
-    if (!t.ok) previaNo.append(criar('p', { class: 'small muted' }, `Sem valores: ${t.mensagem}`));
-  }
-  previa();
-  if (amb.estudo().carreiras.length && car.cenarios[0].regras.versoes[0].gerador?.valor_base === '1000.00' && car.cenarios[0].regras.versoes[0].modo === 'gerador') {
-    p.append(faixa('info', criar('strong', {}, 'Valores de exemplo.'), ' Esta carreira usa o valor-base de modelo (R$ 1.000,00). Troque pela tabela da lei na aba "2 Tabela" antes de calcular.'));
-  }
+  painelCargas(p, amb);
 }
 
 function blocoProposta(amb, base, a, b) {
   const cen = amb.cenario();
-  const sec = secao('Proposta: vigência e enquadramento');
+  const sec = subsecao('Esta proposta: vigência e enquadramento');
   const vig = campoModelo(amb, `${base}.inicio_vigencia`, {
     rotulo: 'Início da vigência (AAAA-MM)', ler: () => cen.inicio_vigencia, escrever: (e, v) => { e.carreiras[a].cenarios[b].inicio_vigencia = v.trim(); },
     ajuda: 'Mês em que o enquadramento ocorre e a proposta passa a valer; posterior ao mês da posição da base.',
@@ -312,18 +417,53 @@ function blocoProposta(amb, base, a, b) {
       { valor: 'depara', texto: 'De-para digitado, posição a posição' },
     ],
     aoMudar: (v) => {
-      amb.mudar((e) => {
-        const c = e.carreiras[a].cenarios[b];
-        c.enquadramento = v === 'depara' ? { tipo: 'depara', mapa: deparaPadrao(e.carreiras[a], c) } : { tipo: v };
-      });
-      amb.redesenhar();
+      // trocar o tipo apaga o critério de busca (ou o de-para digitado): pede confirmação antes
+      const perde = cen.enquadramento.criterio ? 'o critério de busca por eixo' : cen.enquadramento.tipo === 'depara' ? 'o de-para digitado' : '';
+      if (perde) {
+        esvaziar(confirmaTroca);
+        const volta = () => { tipo.entrada.value = cen.enquadramento.tipo; esvaziar(confirmaTroca); };
+        confirmaTroca.append(faixa('aviso', criar('strong', {}, 'Trocar o tipo apaga dados.'), ` Ao trocar, ${perde} é apagado.`),
+          acoes(botao('Trocar e apagar', { grava: true, variante: 'perigo', atributos: { id: 'btn-troca-enquadramento' }, aoClicar: () => { esvaziar(confirmaTroca); trocar(v); } }),
+            botao('Manter', { atributos: { id: 'btn-manter-enquadramento' }, aoClicar: volta })));
+        return;
+      }
+      trocar(v);
     },
   });
+  const confirmaTroca = criar('div', { id: 'confirma-troca-enquadramento', role: 'status' });
+  function trocar(v) {
+    {
+      amb.mudar((e) => {
+        const c = e.carreiras[a].cenarios[b];
+        // saltos e parcelamento valem em qualquer tipo (#28): ficam ao trocar o tipo; o critério de busca só vale em "menor valor igual ou maior"
+        const { saltos, parcelamento_ganho: parcelas } = c.enquadramento;
+        c.enquadramento = v === 'depara' ? { tipo: 'depara', mapa: deparaPadrao(e.carreiras[a], c) } : { tipo: v };
+        if (saltos) c.enquadramento.saltos = saltos;
+        if (parcelas) c.enquadramento.parcelamento_ganho = parcelas;
+      });
+      amb.redesenhar();
+    }
+  }
   amb.formulario.adicionar(`${base}.enquadramento.tipo`, tipo);
   amb.formulario.adicionar(`${base}.enquadramento`, tipo);
-  sec.append(criar('div', { class: 'grade g2' }, vig.no, tipo.no));
+  sec.append(criar('div', { class: 'grade g2' }, vig.no, tipo.no), confirmaTroca);
   if (cen.enquadramento.tipo === 'depara') sec.append(editorDepara(amb, a, b, base));
+  sec.append(painelEnquadramentoAvancado(amb, a, b, base));
+  sec.append(opcaoInativosAcompanham(amb, a, b, cen));
   return sec;
+}
+
+/** "Inativos com paridade acompanham a proposta" (#15, regras de população 6.1 e 20.1): padrão sim; ausente no JSON vale sim. */
+function opcaoInativosAcompanham(amb, a, b, cen) {
+  const acompanha = cen.inativos_acompanham !== false;
+  const c = campo({
+    rotulo: 'Inativos com paridade acompanham a proposta', tipo: 'caixa', valor: acompanha, classe: 'interruptor',
+    aoMudar: (v) => amb.mudar((e) => { const x = e.carreiras[a].cenarios[b]; if (v) delete x.inativos_acompanham; else x.inativos_acompanham = false; }),
+  });
+  c.entrada.setAttribute('data-inativos-acompanham', '');
+  return subsecao('Inativos e pensionistas nesta proposta', c.no, criar('p', { class: 'small' },
+    'Marcado: aposentados e pensionistas com paridade recebem o enquadramento e a tabela da proposta (EC 41/2003, art. 7º) ', selo('a conferir', 'aviso'),
+    '. Desmarque se a proposta alcança só os ingressantes: os inativos seguem a tabela atual e o impacto deles é zero. A validação jurídica é do órgão.'));
 }
 
 /** Mapa de-para inicial: mesma posição quando o rótulo existe na proposta; senão a primeira. */
@@ -358,7 +498,7 @@ function editorDepara(amb, a, b, base) {
     });
     return criar('tr', {}, criar('th', { scope: 'row' }, m.de.join('-')), criar('td', {}, s1.no), criar('td', {}, s2.no));
   });
-  const reavaliar = botao('Refazer o mapa a partir dos rótulos', {
+  const reavaliar = botao('Refazer o mapa a partir dos rótulos', { grava: true,
     aoClicar: () => { amb.mudar((e) => { const c = e.carreiras[a].cenarios[b]; c.enquadramento.mapa = deparaPadrao(e.carreiras[a], c); }); amb.redesenhar(); },
   });
   return criar('div', {},
@@ -390,7 +530,7 @@ function painelVersoes(p, amb) {
       if (mesValido(v.inicio_vigencia) && v.inicio_vigencia <= referencia && (vigente < 0 || v.inicio_vigencia > r.versoes[vigente].inicio_vigencia)) vigente = i;
     });
   }
-  const sec = secao('Versões da tabela');
+  const sec = criar('div', {});
   sec.append(criar('p', { class: 'small muted' }, `Cada versão vale do mês de início até o mês anterior ao início da próxima. "Vigente" = a que vale em ${referencia}. Os valores de cada versão se referem ao poder de compra do mês de referência; as revisões gerais posteriores a ele são aplicadas.`));
   const celulasSituacao = [];
   const celulaSituacao = (i, no) => { const td = criar('td', {}, no); celulasSituacao[i] = td; return td; };
@@ -416,19 +556,19 @@ function painelVersoes(p, amb) {
       rotulo: `Versão ${i + 1}: valores em moeda de`, ocultarRotulo: true, ler: () => v.referencia_valores,
       escrever: (e, x) => { e.carreiras[a].cenarios[b].regras.versoes[i].referencia_valores = x.trim(); },
     });
-    const editar_ = botao('Editar tabela', { atributos: { 'aria-label': `Editar a tabela da versão ${i + 1}` }, aoClicar: () => { amb.sel.versao = i; amb.sel.aba = 'tabela'; document.querySelector('[role="tab"][id$="-tabela"]')?.click(); } });
-    const rem = botao('Remover', {
+    const editar_ = botao('Editar tabela', { atributos: { 'aria-label': `Editar tabela da versão ${i + 1}` }, aoClicar: () => { amb.sel.versao = i; amb.redesenharSecao('tabela'); amb.irParaSecao('tabela'); } });
+    const rem = botao('Remover', { grava: true,
       variante: 'perigo', desabilitado: r.versoes.length < 2, atributos: { 'aria-label': `Remover a versão ${i + 1}` },
       aoClicar: () => { amb.mudar((e) => { e.carreiras[a].cenarios[b].regras.versoes.splice(i, 1); }); amb.sel.versao = 0; amb.redesenhar(); },
     });
     return criar('tr', {},
       criar('th', { scope: 'row' }, `Versão ${i + 1}`), criar('td', {}, ini.no), criar('td', {}, ref.no),
-      criar('td', {}, v.modo === 'gerador' ? 'Gerada por percentuais' : 'Digitada'), celulaSituacao(i, situacaoDaVersao(r, v, i, vigente)),
+      criar('td', {}, Array.isArray(v.tabelas) ? `Uma por carga (${v.tabelas.length})` : v.modo === 'gerador' ? 'Gerada por percentuais' : 'Digitada'), celulaSituacao(i, situacaoDaVersao(r, v, i, vigente)),
       criar('td', {}, criar('div', { class: 'acoes acoes-linha' }, editar_, rem)));
   });
-  sec.append(criar('div', { class: 'rolagem' }, criar('table', { class: 'tabela-campos' },
-    criar('caption', { class: 'so-leitor' }, 'Versões da tabela'), criar('thead', {}, cab), criar('tbody', {}, linhas))));
-  const nova = botao('Nova versão a partir desta', {
+  sec.append(comoCartoes(criar('div', { class: 'rolagem' }, criar('table', { class: 'tabela-campos' },
+    criar('caption', { class: 'so-leitor' }, 'Versões da tabela'), criar('thead', {}, cab), criar('tbody', {}, linhas)))));
+  const nova = botao('Nova versão a partir desta', { grava: true,
     desabilitado: r.versoes.length >= LIMITES.versoes, atributos: { id: 'btn-nova-versao' },
     aoClicar: () => {
       amb.mudar((e) => {
@@ -448,7 +588,7 @@ function painelVersoes(p, amb) {
 function painelRevisao(p, amb) {
   const estudo = amb.estudo();
   const rev = estudo.estudo.revisoes_gerais;
-  const sec = secao('Revisão geral');
+  const sec = criar('div', {});
   sec.append(criar('p', { class: 'small muted' }, 'Aplicada ao cenário atual e à proposta (CA-14). Cada linha é uma data-base. Percentual de -50% a +100%.'));
   if (!rev.length) {
     sec.append(criar('p', {}, `Sem revisão geral após ${estudo.estudo.mes_posicao}.`));
@@ -462,12 +602,12 @@ function painelRevisao(p, amb) {
         rotulo: `Revisão ${i + 1}: percentual`, ocultarRotulo: true, inputmode: 'decimal', ler: () => decimalParaCampo(r.percentual),
         escrever: (e, v) => { e.estudo.revisoes_gerais[i].percentual = campoParaDecimal(v); },
       });
-      const rem = botao('Remover', { variante: 'perigo', atributos: { 'aria-label': `Remover a revisão ${i + 1}` }, aoClicar: () => { amb.mudar((e) => { e.estudo.revisoes_gerais.splice(i, 1); }); amb.redesenhar(); } });
+      const rem = botao('Remover', { grava: true, variante: 'perigo', atributos: { 'aria-label': `Remover a revisão ${i + 1}` }, aoClicar: () => { amb.mudar((e) => { e.estudo.revisoes_gerais.splice(i, 1); }); amb.redesenhar(); } });
       return criar('tr', {}, criar('th', { scope: 'row' }, String(i + 1)), criar('td', {}, mes.no), criar('td', {}, pct.no), criar('td', {}, rem));
     });
-    sec.append(criar('div', { class: 'rolagem' }, criar('table', { class: 'tabela-campos' }, criar('caption', { class: 'so-leitor' }, 'Revisões gerais'), criar('thead', {}, cab), criar('tbody', {}, linhas))));
+    sec.append(comoCartoes(criar('div', { class: 'rolagem' }, criar('table', { class: 'tabela-campos' }, criar('caption', { class: 'so-leitor' }, 'Revisões gerais'), criar('thead', {}, cab), criar('tbody', {}, linhas)))));
   }
-  const add = botao('Adicionar revisão', {
+  const add = botao('Adicionar revisão', { grava: true,
     desabilitado: rev.length >= LIMITES.revisoesGerais, atributos: { id: 'btn-nova-revisao' },
     aoClicar: () => {
       amb.mudar((e) => {
