@@ -5,13 +5,20 @@
 // alteração (visão geral, seção 3.4). Estudo inválido não é gravado: a barra diz quantos problemas faltam corrigir.
 // Concorrência: a revisão lida vai junto; outra aba que gravou antes faz a gravação ser recusada ("estudo alterado em outra aba").
 import { classificarErro } from '../dados/erros.js';
-import { impressaoDigital, remontarEstudo, separarEstudo } from '../dados/estudo-io.js';
+import { impressaoDigital, impressaoDigitalV1, remontarEstudo, separarEstudo } from '../dados/estudo-io.js';
 import { ID_RE, novoId } from '../dados/serializacao.js';
 import { lerEstudo } from '../motor/formato.js';
 import { validarEstudo } from '../motor/validacao.js';
+import { validarEstudoNaTela } from './validacao-etapa3.js';
 import { calcularNoWorker } from './calculo.js';
 import { COLUNAS_JSON } from './importacao.js';
+import { comInativos } from './inativos.js';
+import { verificarLrf } from '../motor/lrf.js';
 import { nomeUnico } from './modelo.js';
+import { podeEditar } from './perfil.js';
+import { camposAlterados, fotografia } from './trilha-campos.js';
+
+const SEM_PERMISSAO = { ok: false, tipo: 'sem_permissao', mensagem: 'Seu perfil só permite consultar os estudos.' };
 
 export const ATRASO_SALVAR_MS = 2000;
 
@@ -28,8 +35,12 @@ export const estado = {
   revisao: 0,
   partesAntigas: {},
   registroPartes: {},
+  partesInativosAntigas: {},
+  registroInativos: {},
   cabecalho: null,
+  gravado: null, // cópia do estudo como foi aberto ou gravado pela última vez: base para a trilha dizer quais campos mudaram
   idsBaseAlterada: new Set(),
+  idsInativosAlterados: new Set(),
   removidas: new Set(),
   edicao: 0,
   validacao: { ok: true, erros: [], avisos: [] },
@@ -38,6 +49,8 @@ export const estado = {
   impressao: null,
   resultado: null,
   calculando: null,
+  migracao: null, // estudo aberto que veio da v1: { impressaoV1 } até a próxima exportação JSON (ADR 0002, 2.3)
+  sessao: null, // { estado: 'logado', perfil, rotulo } depois do login (acesso.js); null enquanto não se sabe
 };
 
 const ouvintes = new Set();
@@ -71,16 +84,16 @@ function agendarImpressao() {
 function zerar() {
   clearTimeout(temporizador);
   Object.assign(estado, {
-    id: null, estudo: null, revisao: 0, partesAntigas: {}, registroPartes: {}, cabecalho: null, idsBaseAlterada: new Set(), removidas: new Set(),
+    id: null, estudo: null, revisao: 0, partesAntigas: {}, registroPartes: {}, partesInativosAntigas: {}, registroInativos: {}, cabecalho: null, gravado: null, idsBaseAlterada: new Set(), idsInativosAlterados: new Set(), removidas: new Set(),
     edicao: estado.edicao + 1, validacao: { ok: true, erros: [], avisos: [] }, avisosAbertura: [],
-    salvamento: { tipo: 'nenhum', hora: null, mensagem: '' }, impressao: null, resultado: null,
+    salvamento: { tipo: 'nenhum', hora: null, mensagem: '' }, impressao: null, resultado: null, migracao: null,
   });
 }
 
-function instalar({ id, estudo, revisao, partesAntigas, registroPartes = {}, cabecalho = null, avisos = [], salvo = true }) {
+function instalar({ id, estudo, revisao, partesAntigas, registroPartes = {}, partesInativosAntigas = {}, registroInativos = {}, cabecalho = null, avisos = [], salvo = true, migracao = null }) {
   zerar();
-  Object.assign(estado, { id, estudo, revisao, partesAntigas, registroPartes, cabecalho, avisosAbertura: avisos });
-  estado.validacao = validarEstudo(estudo);
+  Object.assign(estado, { gravado: fotografia(estudo), id, estudo, revisao, partesAntigas, registroPartes, partesInativosAntigas, registroInativos, cabecalho, avisosAbertura: avisos, migracao });
+  estado.validacao = validarEstudoNaTela(estudo);
   if (salvo) estado.salvamento = { tipo: 'salvo', hora: new Date(), mensagem: '' };
   agendarImpressao();
   notificar('estudo');
@@ -123,13 +136,15 @@ function erroDe(e, operacao) {
 async function lerDoBanco(id) {
   try {
     const b = await banco();
-    const { cabecalho, definicao, partes, registro } = await b.abrirEstudo(id);
-    const r = remontarEstudo({ definicao, partes });
+    const { cabecalho, definicao, partes, registro, partesInativos = {}, registroInativos = {} } = await b.abrirEstudo(id);
+    const r = remontarEstudo({ definicao, partes, partesInativos });
     if (!r.ok) return { ok: false, tipo: 'invalido', erros: r.erros, mensagem: `O estudo não pôde ser aberto: ${r.erros[0].mensagem} Importe a última cópia JSON do estudo.` };
     if (r.estudo.tipo_dados !== cabecalho.tipo_dados) {
       return { ok: false, tipo: 'invalido', erros: [], mensagem: 'O estudo não pôde ser aberto: o tipo de dados do cabeçalho difere do conteúdo. Importe a última cópia JSON do estudo.' };
     }
-    return { ok: true, estudo: r.estudo, cabecalho, avisos: r.avisos, partesAntigas: cabecalho.resumo?.partes ?? {}, registroPartes: registro ?? {} };
+    // Estudo gravado na v1: guarda a impressão digital v1 para a tela mostrar as duas (ADR 0002, 2.3).
+    const migracao = r.migradoDe === 1 ? { impressaoV1: await impressaoDigitalV1(r.textoV1) } : null;
+    return { ok: true, estudo: r.estudo, cabecalho, avisos: r.avisos, migracao, partesAntigas: cabecalho.resumo?.partes ?? {}, registroPartes: registro ?? {}, partesInativosAntigas: cabecalho.resumo?.partes_inativos ?? {}, registroInativos };
   } catch (e) {
     return { ok: false, ...erroDe(e, 'abrir') };
   }
@@ -138,25 +153,28 @@ async function lerDoBanco(id) {
 export async function abrir(id) {
   const r = await lerDoBanco(id);
   if (!r.ok) return r;
-  instalar({ id, estudo: r.estudo, revisao: r.cabecalho.revisao, partesAntigas: r.partesAntigas, registroPartes: r.registroPartes, cabecalho: r.cabecalho, avisos: r.avisos });
+  instalar({ id, estudo: r.estudo, revisao: r.cabecalho.revisao, partesAntigas: r.partesAntigas, registroPartes: r.registroPartes, partesInativosAntigas: r.partesInativosAntigas, registroInativos: r.registroInativos, cabecalho: r.cabecalho, avisos: r.avisos, migracao: r.migracao ?? null, salvo: !r.migracao }); // v1 ainda não gravada: sem "Salvo às…"
   return { ok: true };
 }
 
 /** Cria um estudo e o abre. `estudo` é um JSON v1 válido. Sem banco, o estudo fica só na memória desta aba. */
-export async function criarEAbrir(estudo, { avisos = [] } = {}) {
+export async function criarEAbrir(estudo, { avisos = [], migracao = null } = {}) {
+  if (!podeEditar()) return SEM_PERMISSAO;
   const id = novoId();
   const todos = new Set(estudo.carreiras.map((c) => c.id));
-  const sep = await separarEstudo(estudo, { idsBaseAlterada: todos, revisaoNova: 1 });
+  const todosInativos = idsComBaseInativos(estudo);
+  const sep = await separarEstudo(estudo, { idsBaseAlterada: todos, idsInativosAlterados: todosInativos, revisaoNova: 1 });
   try {
     const b = await banco();
-    const r = await b.criarEstudo({ id, nome: estudo.estudo.nome, tipoDados: estudo.tipo_dados, definicaoTexto: sep.definicaoTexto, contagens: sep.contagens, bases: sep.bases });
-    instalar({ id, estudo, revisao: r.revisao, partesAntigas: r.resumo.partes, registroPartes: sep.registro, avisos });
+    const r = await b.criarEstudo({ id, nome: estudo.estudo.nome, tipoDados: estudo.tipo_dados, definicaoTexto: sep.definicaoTexto, contagens: sep.contagens, bases: sep.bases, basesInativos: sep.basesInativos, impressaoDigital: await impressaoDigital(estudo) });
+    instalar({ id, estudo, revisao: r.revisao, partesAntigas: r.resumo.partes, registroPartes: sep.registro, partesInativosAntigas: r.resumo.partes_inativos ?? {}, registroInativos: sep.registroInativos, avisos, migracao });
     estado.lista = null;
     return { ok: true, id, gravado: true };
   } catch (e) {
     const info = erroDe(e, 'criar');
-    instalar({ id: null, estudo, revisao: 0, partesAntigas: {}, avisos, salvo: false });
+    instalar({ id: null, estudo, revisao: 0, partesAntigas: {}, avisos, salvo: false, migracao });
     estado.idsBaseAlterada = todos;
+    estado.idsInativosAlterados = todosInativos;
     definirSalvamento('erro', info.mensagem);
     return { ok: true, id: null, gravado: false, mensagem: info.mensagem };
   }
@@ -164,6 +182,7 @@ export async function criarEAbrir(estudo, { avisos = [] } = {}) {
 
 /** Importa o texto de um JSON v1 como estudo novo, com o nome dado. Recusa tudo ou nada (CA-26). */
 export async function importarJson(texto, { nome = null } = {}) {
+  if (!podeEditar()) return SEM_PERMISSAO;
   const r = lerEstudo(texto);
   if (!r.ok) return { ok: false, tipo: 'invalido', erros: r.erros };
   const estudo = r.estudo;
@@ -172,12 +191,21 @@ export async function importarJson(texto, { nome = null } = {}) {
   if (nomes.includes(final)) return { ok: false, tipo: 'nome_existe', nomeSugerido: nomeUnico(final, nomes), avisos: r.avisos };
   estudo.estudo.nome = final;
   estudo.exportado_em = new Date().toISOString();
-  const aberto = await criarEAbrir(estudo, { avisos: r.avisos });
-  return { ...aberto, avisos: r.avisos };
+  // A confirmação das datas é do usuário, no app (revisão de segurança A8-1): um arquivo importado nunca chega já confirmado
+  const avisosImportacao = [...r.avisos];
+  if (estudo.estudo.calendario?.confirmado_em) {
+    estudo.estudo.calendario.confirmado_em = null;
+    avisosImportacao.push({ codigo: 'CALENDARIO_CONFIRMACAO_DESFEITA', mensagem: 'A confirmação das datas do calendário foi desfeita na importação: confirme as datas de novo em Configurações.', caminho: 'estudo.calendario.confirmado_em' });
+  }
+  // JSON da v1 importado: mostra as duas impressões digitais até a próxima exportação (ADR 0002, 2.3)
+  const migracao = r.migradoDe === 1 ? { impressaoV1: await impressaoDigitalV1(r.textoV1) } : null;
+  const aberto = await criarEAbrir(estudo, { avisos: avisosImportacao, migracao });
+  return { ...aberto, avisos: avisosImportacao };
 }
 
 /** Duplica um estudo do banco: cópia com novo id e nome "X (cópia)". O original não muda. */
 export async function duplicarEstudo(id) {
+  if (!podeEditar()) return SEM_PERMISSAO;
   const r = await lerDoBanco(id);
   if (!r.ok) return r;
   const nomes = (estado.lista ?? []).map((e) => e.nome);
@@ -186,11 +214,11 @@ export async function duplicarEstudo(id) {
   estudo.estudo.nome = nome;
   estudo.exportado_em = new Date().toISOString();
   const ids = new Set(estudo.carreiras.map((c) => c.id));
-  const sep = await separarEstudo(estudo, { idsBaseAlterada: ids, revisaoNova: 1 });
+  const sep = await separarEstudo(estudo, { idsBaseAlterada: ids, idsInativosAlterados: idsComBaseInativos(estudo), revisaoNova: 1 });
   try {
     const b = await banco();
     const novo = novoId();
-    await b.criarEstudo({ id: novo, nome, tipoDados: estudo.tipo_dados, definicaoTexto: sep.definicaoTexto, contagens: sep.contagens, bases: sep.bases });
+    await b.criarEstudo({ id: novo, nome, tipoDados: estudo.tipo_dados, definicaoTexto: sep.definicaoTexto, contagens: sep.contagens, bases: sep.bases, basesInativos: sep.basesInativos, impressaoDigital: await impressaoDigital(estudo) });
     estado.lista = null;
     return { ok: true, id: novo, nome };
   } catch (e) {
@@ -199,6 +227,7 @@ export async function duplicarEstudo(id) {
 }
 
 export async function excluirEstudoPorId(id) {
+  if (!podeEditar()) return SEM_PERMISSAO;
   try {
     const b = await banco();
     await b.excluirEstudo(id);
@@ -210,6 +239,9 @@ export async function excluirEstudoPorId(id) {
   }
 }
 
+/** Carreiras do estudo que têm base de inativos (as partes são gravadas por elas). */
+const idsComBaseInativos = (estudo) => new Set(estudo.carreiras.filter((c) => c.base_inativos).map((c) => c.id));
+
 // ----------------------------------------------------------------------------- edição e gravação
 
 let temporizador = null;
@@ -217,16 +249,19 @@ let salvando = false;
 let repetir = false;
 
 /** Aplica `fn(estudo)` ao estudo aberto, revalida e agenda a gravação. Devolve o resultado da validação. */
-export function editar(fn, { removerCarreira = null, baseAlterada = null } = {}) {
+export function editar(fn, { removerCarreira = null, baseAlterada = null, inativosAlterada = null } = {}) {
   if (!estado.estudo) throw new Error('nenhum estudo aberto');
+  if (!podeEditar()) return estado.validacao; // Leitor: nada muda (a tela já não mostra controles de edição)
   fn(estado.estudo);
   if (removerCarreira) {
     estado.idsBaseAlterada.delete(removerCarreira);
-    if (ID_RE.test(removerCarreira) && estado.partesAntigas[removerCarreira]) estado.removidas.add(removerCarreira);
+    estado.idsInativosAlterados.delete(removerCarreira);
+    if (ID_RE.test(removerCarreira) && (estado.partesAntigas[removerCarreira] || estado.partesInativosAntigas[removerCarreira])) estado.removidas.add(removerCarreira); // com partes de ativos ou só de inativos (A7-1)
   }
   if (baseAlterada) estado.idsBaseAlterada.add(baseAlterada);
+  if (inativosAlterada) estado.idsInativosAlterados.add(inativosAlterada);
   estado.edicao++;
-  estado.validacao = validarEstudo(estado.estudo);
+  estado.validacao = validarEstudoNaTela(estado.estudo);
   agendarImpressao();
   if (estado.validacao.ok) {
     if (estado.salvamento.tipo !== 'conflito') {
@@ -264,22 +299,38 @@ export async function salvarAgora() {
   try {
     const b = await banco();
     const idsBase = new Set(estado.idsBaseAlterada);
+    const idsInat = new Set([...estado.idsInativosAlterados].filter((i) => estado.estudo.carreiras.some((c) => c.id === i && c.base_inativos)));
+    const partesInat = estado.partesInativosAntigas; // a carreira que perde a base sai pelo `removerInativos` da separação (as partes do banco são apagadas)
     const removidas = [...estado.removidas];
     const criando = estado.id === null;
-    const sep = await separarEstudo(estado.estudo, { partesAntigas: estado.partesAntigas, registroAntigo: estado.registroPartes, idsBaseAlterada: idsBase, revisaoNova: estado.revisao + 1 });
+    const sep = await separarEstudo(estado.estudo, { partesAntigas: estado.partesAntigas, registroAntigo: estado.registroPartes, idsBaseAlterada: idsBase, partesInativosAntigas: partesInat, registroInativosAntigo: estado.registroInativos, idsInativosAlterados: idsInat, revisaoNova: estado.revisao + 1 });
     const comum = {
       nome: estado.estudo.estudo.nome, tipoDados: estado.estudo.tipo_dados, definicaoTexto: sep.definicaoTexto, contagens: sep.contagens,
     };
     const novoIdEstudo = criando ? novoId() : null;
+    // Trilha (ADR 0002, 3.5): a impressão digital do que vai ser gravado e, sobre estudo da v1, a da v1 e a versão anterior do cabeçalho.
+    const digital = await impressaoDigital(estado.estudo);
+    const fotoAgora = fotografia(estado.estudo);
+    const campos = criando ? null : camposAlterados(estado.gravado, fotoAgora);
+    const trilha = { campos, impressaoDigital: digital, impressaoDigitalV1: estado.migracao?.impressaoV1 ?? null, versaoAnterior: estado.cabecalho?.versao_formato === 1 ? 1 : estado.cabecalho?.versao_formato === 2 ? 2 : undefined };
+    const soBase = !criando && (idsBase.size > 0 || idsInat.size > 0 || sep.removerInativos.length > 0) && removidas.length === 0 && typeof b.importarBase === 'function';
+    const acaoBase = idsBase.size === 0 && (idsInat.size > 0 || sep.removerInativos.length > 0) ? 'importar_inativos' : 'importar_base';
     const operacao = criando
-      ? b.criarEstudo({ id: novoIdEstudo, ...comum, bases: sep.bases })
-      : b.salvarEdicao({ id: estado.id, revisao: estado.revisao, ...comum, partesAntigas: estado.partesAntigas, removerCarreiras: removidas, bases: sep.bases });
+      ? b.criarEstudo({ id: novoIdEstudo, ...comum, bases: sep.bases, basesInativos: sep.basesInativos, removerInativos: sep.removerInativos, impressaoDigital: digital })
+      : soBase
+        ? b.importarBase({ id: estado.id, revisao: estado.revisao, ...comum, partesAntigas: estado.partesAntigas, partesInativosAntigas: partesInat, bases: sep.bases, basesInativos: sep.basesInativos, removerInativos: sep.removerInativos, acao: acaoBase, ...trilha })
+        : b.salvarEdicao({ id: estado.id, revisao: estado.revisao, ...comum, partesAntigas: estado.partesAntigas, partesInativosAntigas: partesInat, removerCarreiras: removidas, bases: sep.bases, basesInativos: sep.basesInativos, removerInativos: sep.removerInativos, ...trilha });
     const concluir = (r) => {
       if (criando) estado.id = novoIdEstudo;
       estado.revisao = r.revisao;
+      estado.gravado = fotoAgora;
+      if (estado.cabecalho) estado.cabecalho = { ...estado.cabecalho, versao_formato: 2 }; // depois da gravação o cabeçalho está na v2
       estado.partesAntigas = r.resumo.partes;
       estado.registroPartes = sep.registro;
+      estado.partesInativosAntigas = r.resumo.partes_inativos ?? {};
+      estado.registroInativos = sep.registroInativos;
       for (const i of idsBase) estado.idsBaseAlterada.delete(i);
+      for (const i of idsInat) estado.idsInativosAlterados.delete(i);
       for (const i of removidas) estado.removidas.delete(i);
       estado.lista = null;
     };
@@ -315,16 +366,34 @@ export async function salvarAgora() {
 
 /**
  * Troca a base de uma carreira e grava na hora (importação). Devolve { ok: true } ou { ok: false, mensagem }.
- * `linhas`: linhas do JSON v1 (colunas de COLUNAS_JSON).
+ * `linhas`: linhas do JSON v1 (colunas de COLUNAS_JSON, mais as `colunas` extras dos mecanismos da etapa 2, se houver).
  */
-export async function gravarBase(carreiraId, linhas) {
+export async function gravarBase(carreiraId, linhas, colunas = COLUNAS_JSON) {
+  if (!podeEditar()) return SEM_PERMISSAO;
   const validacao = editar((e) => {
     const c = e.carreiras.find((x) => x.id === carreiraId);
-    c.base = { colunas: COLUNAS_JSON.slice(), linhas };
+    c.base = { colunas: colunas.slice(), linhas };
   }, { baseAlterada: carreiraId });
   if (!validacao.ok) return { ok: false, mensagem: `A base não é compatível com a carreira: ${validacao.erros[0].mensagem}` };
   const gravou = await salvarAgora();
   if (!gravou && estado.salvamento.tipo !== 'salvo') return { ok: false, mensagem: estado.salvamento.mensagem || 'Não foi possível gravar a base.' };
+  return { ok: true };
+}
+
+/**
+ * Troca a base de inativos e pensionistas de uma carreira (`base` = `{ colunas, linhas }` do JSON; `null` remove) e grava na hora.
+ * Devolve { ok: true } ou { ok: false, mensagem }.
+ */
+export async function gravarBaseInativos(carreiraId, base) {
+  if (!podeEditar()) return SEM_PERMISSAO;
+  const validacao = editar((e) => {
+    const c = e.carreiras.find((x) => x.id === carreiraId);
+    if (base) c.base_inativos = { colunas: base.colunas.slice(), linhas: base.linhas };
+    else delete c.base_inativos;
+  }, { inativosAlterada: base ? carreiraId : null });
+  if (!validacao.ok) return { ok: false, mensagem: `A base de inativos não é compatível com a carreira: ${validacao.erros[0].mensagem}` };
+  const gravou = await salvarAgora();
+  if (!gravou && estado.salvamento.tipo !== 'salvo') return { ok: false, mensagem: estado.salvamento.mensagem || 'Não foi possível gravar a base de inativos.' };
   return { ok: true };
 }
 
@@ -336,11 +405,12 @@ export async function lerEstudoSalvo(id) {
 
 /** Grava `ultima_exportacao_json` no cabeçalho (RG-14: só esse campo, revisão inalterada). Devolve true se gravou. */
 export async function marcarExportado(id) {
-  if (!id) return false;
+  if (!id || !podeEditar()) return false;
   try {
     const b = await banco();
     await b.marcarExportacao(id);
     estado.lista = null;
+    if (id === estado.id && estado.migracao) { estado.migracao = null; notificar('impressao'); } // a cópia JSON nova vale como a do estudo atual
     return true;
   } catch {
     return false;
@@ -364,8 +434,9 @@ export async function calcular({ forcar = false } = {}) {
     if (estado.calculando) { estado.calculando.progresso = p; notificar('calculo'); }
   });
   const final = promessa.then((dados) => {
-    estado.resultado = { dados, edicao };
-    return dados;
+    const comTotais = comInativos(dados);
+    estado.resultado = { dados: comTotais, edicao };
+    return comTotais;
   }).finally(() => { estado.calculando = null; notificar('resultado'); });
   estado.calculando = { promessa: final, cancelar, progresso: null, edicao };
   notificar('calculo');
@@ -380,4 +451,21 @@ export function cancelarCalculo() {
 export function resultadoAtual() {
   if (!estado.resultado) return null;
   return { dados: estado.resultado.dados, desatualizado: estado.resultado.edicao !== estado.edicao };
+}
+
+/**
+ * Troca a base de comparação da LRF (`lrf.pacote`: id de pacote ou null = primeira proposta de cada carreira; regras 21.7). Grava no estudo e,
+ * se o resultado em memória estava em dia, só refaz a LRF e o calendário sobre ele (`verificarLrf`), sem recalcular o estudo; o resultado
+ * continua valendo para a edição nova. Sem resultado em dia, ele só fica desatualizado, como em qualquer edição.
+ */
+export function trocarBaseLrf(pacoteId) {
+  const emDia = estado.resultado && estado.resultado.edicao === estado.edicao;
+  const v = editar((e) => { if (!e.estudo.lrf) return; if (pacoteId) e.estudo.lrf.pacote = pacoteId; else delete e.estudo.lrf.pacote; });
+  if (emDia && v.ok) {
+    const dados = estado.resultado.dados;
+    const novo = verificarLrf(estado.estudo, dados.bruto ?? dados);
+    for (const alvo of dados.bruto && dados.bruto !== dados ? [dados, dados.bruto] : [dados]) { delete alvo.lrf; delete alvo.calendario; Object.assign(alvo, novo); }
+    estado.resultado.edicao = estado.edicao;
+  }
+  return v;
 }

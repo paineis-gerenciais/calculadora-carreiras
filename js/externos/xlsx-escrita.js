@@ -6,11 +6,11 @@
 //   string                      texto
 //   number                      número com 2 casas (#,##0.00)
 //   { texto, negrito?, fundo?, cor?, quebra? }
-//   { numero, formato?: 'dinheiro' | 'num2' | 'inteiro', negrito?, fundo? }
+//   { numero, formato?: 'dinheiro' | 'num2' | 'num4' | 'num6' | 'inteiro', negrito?, fundo? }
 // Aba: { nome, larguras?: number[], linhas: Célula[][], congelarLinhas?: number }
 import { carregarScript } from './carregar.js';
 
-export const FORMATOS = { dinheiro: '#,##0.00', num2: '#,##0.00', inteiro: '0' };
+export const FORMATOS = { dinheiro: '#,##0.00', num2: '#,##0.00', num4: '#,##0.0000', num6: '#,##0.000000', inteiro: '0' };
 
 // Caracteres de controle que o XML 1.0 não admite.
 // eslint-disable-next-line no-control-regex

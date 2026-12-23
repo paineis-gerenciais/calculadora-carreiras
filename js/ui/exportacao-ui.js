@@ -1,10 +1,14 @@
 // Liga os botões de exportação (telas Exportar e Estudos) às funções de exportacao/ (M4, M5, M11). Cada exportador devolve
 // { ok, mensagem, avisos? }: a tela mostra o resultado. Excel, PowerPoint e as bibliotecas só são carregados no clique.
 import { impressaoDigital } from '../dados/estudo-io.js';
+import { exigirEditor } from '../dados/sessao-atual.js';
 import { baixar } from './download.js';
+import { resultadoSensibilidade } from './sensibilidade-estado.js';
+import { selecaoParaExportar } from './pacotes-estado.js';
 import { estado, calcular, estudoAberto, lerEstudoSalvo, marcarExportado, salvarAgora } from './estado.js';
 import { registrarExportador } from './exportadores.js';
 import { carreirasSemBase } from './telas/calculo-ui.js';
+import { arquivosDoEstudo } from './logos-site.js';
 
 /** Resultado do motor para exportar (recalcula se o estudo mudou). { ok: true, res } | { ok: false, mensagem }. */
 async function resultadoParaExportar() {
@@ -29,7 +33,8 @@ async function dadosDaExportacao() {
   const edicao = estado.edicao;
   const impressao = await impressaoDigital(estudo);
   const { evolucaoParaExportar, nomeArquivo } = await import('../exportacao/dados.js');
-  return { ok: true, estudo, res: pre.res, impressao, geradoEm: new Date(), evolucao: evolucaoParaExportar(estudo, edicao), nomeArquivo };
+  // A sensibilidade entra só se foi rodada nesta versão do estudo: exportar nunca dispara os 3 a 15 cálculos sozinho.
+  return { ok: true, estudo, res: pre.res, sensibilidade: resultadoSensibilidade(), pacotesSelecao: selecaoParaExportar(estado.id, estudo), impressao, geradoEm: new Date(), evolucao: evolucaoParaExportar(estudo, edicao), nomeArquivo };
 }
 
 async function exportarExcel() {
@@ -48,7 +53,7 @@ async function exportarPptx() {
   const [{ gerarPptx }, { carregarLogos }, { carregarPptxGen }, { gerarPngDoGrafico }] = await Promise.all([
     import('../exportacao/pptx.js'), import('../exportacao/logos.js'), import('../externos/pptx.js'), import('./graficos.js'),
   ]);
-  const [PptxGenJS, logos] = await Promise.all([carregarPptxGen(), carregarLogos()]);
+  const [PptxGenJS, logos] = await Promise.all([carregarPptxGen(), arquivosDoEstudo(d.estudo).then((arquivos) => carregarLogos({ arquivos }))]);
   const { blob, avisos } = await gerarPptx({ ...d, desenhar: gerarPngDoGrafico }, { logos, PptxGenJS });
   const nome = d.nomeArquivo('apresentacao', d.estudo.estudo.nome, 'pptx', d.impressao, d.geradoEm);
   baixar(nome, blob);
@@ -56,6 +61,7 @@ async function exportarPptx() {
 }
 
 async function exportarJson({ id, origem } = {}) {
+  try { exigirEditor(); } catch { return { ok: false, mensagem: 'Seu perfil não exporta a cópia JSON do estudo.' }; } // defesa além de esconder o botão (ADR 0002, 3.4)
   let estudo;
   let idMarca = null;
   if (origem === 'lista' && id !== estado.id) {

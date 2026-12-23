@@ -1,17 +1,22 @@
 // T5. Projeção da base e comparação proposta × atual (F3, F4; CA-07, CA-09 a CA-16): resumo, quatro visões com gráfico e
 // tabela de valores exatos, parâmetros do estudo e duplicação de cenário. Os números vêm do motor e das agregações
 // (motor/agregacoes.js): a tela só apresenta.
+import { decomposicaoInativos } from './painel.js';
+import { blocoInativosAParte } from './resultado-v2.js';
 import { acumulado, impacto, janela12, porExercicio, relativo } from '../../motor/agregacoes.js';
-import { validarEstudo } from '../../motor/validacao.js';
 import { abas, abrirDialogo, acoes, botao, campo, faixa, razao, secao, tabela } from '../componentes.js';
 import { criar, esvaziar } from '../dom.js';
 import { assinar, editar, estado, resultadoAtual } from '../estado.js';
-import { FRASE_AVISO, decimalParaCampo, campoParaDecimal, milhoes, percentual, reais, rotuloExercicio } from '../formatar.js';
-import { componentesAnuais, dadosImpacto, specComponentes, specCusto, specImpacto, specMensal } from '../../exportacao/graficos.js';
+import { FRASE_AVISO, milhoes, percentual, reais, rotuloExercicio } from '../formatar.js';
+import { NOME_COMP_INATIVOS, componentesAnuais, dadosImpacto, specComponentes, specCusto, specImpacto, specMensal } from '../../exportacao/graficos.js';
+import { COMP_VANTAGENS } from '../../exportacao/memoria-dados.js';
 import { desenharGrafico } from '../graficos.js';
-import { MAX_PROPOSTAS, cenarioDuplicado, copia, lerRotulos } from '../modelo.js';
+import { valoresMemoria } from '../memoria-painel.js';
+import { MAX_PROPOSTAS, cenarioDuplicado } from '../modelo.js';
+import { avisoCarreirasPequenas } from './resultado-v2.js';
 import { prepararResultado } from './calculo-ui.js';
 import { selecionarCenario } from './carreiras.js';
+import { dialogoParametros } from './parametros-dialogo.js';
 
 const pj = { estudo: null, a: 0, visao: 'custo', ocultos: new Set() };
 
@@ -21,16 +26,6 @@ const VISOES = [
 ];
 
 const MARCAS = ['marca-quadrado', 'marca-circulo', 'marca-triangulo', 'marca-losango'];
-
-/** Alterna o modo reunião (+25% de fonte, sem menu nem controles de edição) e devolve como desfazer. */
-function ligarModoReuniao(botaoReuniao) {
-  const alternar = (ligado) => {
-    document.documentElement.classList.toggle('modo-reuniao', ligado);
-    botaoReuniao.setAttribute('aria-pressed', String(ligado));
-  };
-  botaoReuniao.addEventListener('click', () => alternar(!document.documentElement.classList.contains('modo-reuniao')));
-  return () => document.documentElement.classList.remove('modo-reuniao');
-}
 
 /** Estrutura de dados da carreira escolhida: cenários na ordem do estudo, com índice de estilo. */
 function cenariosDe(res, carreiraId) {
@@ -48,16 +43,12 @@ function mesesComImpacto(res, ex, proposta) {
 
 export async function telaProjecao(container, ctx) {
   if (pj.estudo !== estado.estudo) Object.assign(pj, { estudo: estado.estudo, a: 0, visao: 'custo', ocultos: new Set() });
-  const cabecalhoNo = criar('div');
   const area = criar('div', { class: 'area-projecao' });
-  container.append(cabecalhoNo, area);
+  container.append(area);
   let limparPainel = [];
   let parar = () => {};
   const limpaGraficos = () => { limparPainel.forEach((g) => g?.destruir?.()); limparPainel = []; };
 
-  const botaoReuniao = botao('Modo reunião', { atributos: { 'aria-pressed': 'false', id: 'btn-modo-reuniao' } });
-  const desfazerReuniao = ligarModoReuniao(botaoReuniao);
-  cabecalhoNo.append(criar('div', { class: 'titulo-acoes' }, botaoReuniao));
 
   const desenhar = async () => {
     limpaGraficos();
@@ -74,11 +65,14 @@ export async function telaProjecao(container, ctx) {
     pj.a = Math.min(pj.a, estudo.carreiras.length - 1);
     const carreira = estudo.carreiras[pj.a];
     const { atual, propostas } = cenariosDe(res, carreira.id);
+    const mem = valoresMemoria(res);
+    /** Acumulado do impacto de um cenário do primeiro exercício até `ano`. */
+    const acumuladoAte = (cen, ano) => ({ medida: 'impacto', cen, carr: carreira.id, exDe: res.exercicios[0].ano, exAte: ano });
     const bannerNo = criar('div');
     const topo = criar('div');
     const resumoNo = criar('div');
     const abasNo = criar('div');
-    area.append(bannerNo, topo, resumoNo, abasNo);
+    area.append(bannerNo, avisoCarreirasPequenas(), topo, resumoNo, abasNo);
 
     // ---- aviso de resultado desatualizado
     const atualizarBanner = () => {
@@ -97,7 +91,7 @@ export async function telaProjecao(container, ctx) {
     const vigencias = carreira.cenarios.filter((c) => c.papel === 'proposta').map((c) => `${c.nome}: ${c.inicio_vigencia}`);
     const linhaParametros = criar('p', { class: 'small muted', id: 'parametros-estudo' },
       `Posição da base: ${e.mes_posicao} · ${vigencias.length ? `vigência: ${vigencias.join('; ')}` : 'sem proposta'} · horizonte: ${e.exercicios} exercícios · encargos ${percentual(e.encargos_patronais)} · saída anual ${percentual(e.taxa_saida_anual)} · `,
-      botao('Editar parâmetros', { variante: 'link', aoClicar: () => dialogoParametros(desenhar), atributos: { id: 'btn-editar-parametros', class: 'btn btn-link editar-only' } }));
+      botao('Editar parâmetros', { grava: true, variante: 'link', aoClicar: () => dialogoParametros(desenhar), atributos: { id: 'btn-editar-parametros', class: 'btn btn-link editar-only' } }));
 
     // ---- cenários
     const seletor = criar('div', { class: 'chips', role: 'group', 'aria-label': 'Cenários exibidos' });
@@ -117,7 +111,7 @@ export async function telaProjecao(container, ctx) {
       seletor.append(chip);
     }
     const nProp = propostas.length;
-    const bDup = botao('Duplicar cenário', {
+    const bDup = botao('Duplicar cenário', { grava: true,
       desabilitado: nProp >= MAX_PROPOSTAS, atributos: { id: 'btn-duplicar-projecao', class: 'btn btn-fant editar-only' },
       aoClicar: () => {
         const car = estado.estudo.carreiras[pj.a];
@@ -137,6 +131,8 @@ export async function telaProjecao(container, ctx) {
       }).no);
     }
     topo.append(linhaParametros, seletor, acoes(bDup, nProp >= MAX_PROPOSTAS ? razao(bDup, `No máximo ${MAX_PROPOSTAS} propostas por carreira.`) : null));
+    const dProj = { carreira, atual, proposta: propostas[0] ?? null };
+    for (const no of [decomposicaoInativos(dProj, 'small'), blocoInativosAParte(res, dProj, mem, { id: 'bloco-inativos-a-parte-projecao' })]) if (no) topo.append(no);
 
     // ---- resumo e visões
     const ficticio = () => estado.estudo.tipo_dados === 'ficticio';
@@ -162,9 +158,9 @@ export async function telaProjecao(container, ctx) {
         resumoNo.append(criar('section', { class: 'cartao-resumo', 'aria-label': `Resumo: ${p.nome}` },
           criar('h2', { class: 'resumo-titulo' }, p.nome, ' ', criar('span', { class: `marca ${MARCAS[p.estilo]} serie-${p.estilo}`, 'aria-hidden': 'true' })),
           criar('dl', { class: 'resumo' },
-            criar('div', { 'data-resumo': 'vigencia' }, criar('dt', {}, `Impacto em ${exVig.ano}${nMeses < 12 ? ` (${nMeses} meses com impacto)` : ''}${fic}`), criar('dd', {}, milhoes(imp[vigIdx]))),
-            criar('div', { 'data-resumo': 'tres' }, criar('dt', {}, `Impacto de ${res.exercicios[vigIdx].ano} a ${res.exercicios[Math.min(vigIdx + 2, res.exercicios.length - 1)].ano}${fic}`), criar('dd', {}, milhoes(tres))),
-            criar('div', { 'data-resumo': 'acumulado' }, criar('dt', {}, `Acumulado até ${ate}${fic}`), criar('dd', {}, milhoes(soma(imp)))))));
+            criar('div', { 'data-resumo': 'vigencia' }, criar('dt', {}, `Impacto em ${exVig.ano}${nMeses < 12 ? ` (${nMeses} meses com impacto)` : ''}${fic}`), criar('dd', {}, mem(milhoes(imp[vigIdx]), { medida: 'impacto', cen: p.id, carr: carreira.id, ex: exVig.ano }))),
+            criar('div', { 'data-resumo': 'tres' }, criar('dt', {}, `Impacto de ${res.exercicios[vigIdx].ano} a ${res.exercicios[Math.min(vigIdx + 2, res.exercicios.length - 1)].ano}${fic}`), criar('dd', {}, mem(milhoes(tres), { medida: 'impacto', cen: p.id, carr: carreira.id, exDe: exVig.ano, exAte: res.exercicios[Math.min(vigIdx + 2, res.exercicios.length - 1)].ano }))),
+            criar('div', { 'data-resumo': 'acumulado' }, criar('dt', {}, `Acumulado até ${ate}${fic}`), criar('dd', {}, mem(milhoes(soma(imp)), { medida: 'impacto', cen: p.id, carr: carreira.id, ex: null }))))));
       }
     };
 
@@ -210,17 +206,17 @@ export async function telaProjecao(container, ctx) {
           ? `${ex.meses} (${mesesComImpacto(resultado, ex, proposta)} com impacto)` : String(ex.meses);
         const celulas = [String(ex.ano), notaMeses];
         sels.forEach((c, k) => {
-          celulas.push(reais(valores[k][i].valor));
+          celulas.push(mem(reais(valores[k][i].valor), { cen: c.id, carr: carreira.id, ex: ex.ano, comp: 'total' }));
           const d = dadosProp.get(c.id);
-          if (d) celulas.push(reais(d.anual[i]), reais(d.acum[i]), percentual(d.pct[i]));
+          if (d) celulas.push(mem(reais(d.anual[i]), { medida: 'impacto', cen: c.id, carr: carreira.id, ex: ex.ano }), mem(reais(d.acum[i]), acumuladoAte(c.id, ex.ano)), mem(percentual(d.pct[i]), { medida: 'pct', cen: c.id, carr: carreira.id, ex: ex.ano }));
         });
         return celulas;
       });
       const totalCelulas = ['Total', String(soma(resultado.exercicios.map((x) => x.meses)))];
       sels.forEach((c, k) => {
-        totalCelulas.push(reais(soma(valores[k].map((x) => x.valor))));
+        totalCelulas.push(mem(reais(soma(valores[k].map((x) => x.valor))), { cen: c.id, carr: carreira.id, ex: null, comp: 'total' }));
         const d = dadosProp.get(c.id);
-        if (d) totalCelulas.push(reais(soma(d.anual)), reais(d.acum[fim]), percentual(relativo(soma(d.anual), soma(atuais))));
+        if (d) totalCelulas.push(mem(reais(soma(d.anual)), { medida: 'impacto', cen: c.id, carr: carreira.id, ex: null }), mem(reais(d.acum[fim]), { medida: 'impacto', cen: c.id, carr: carreira.id, ex: null }), mem(percentual(relativo(soma(d.anual), soma(atuais))), { medida: 'pct', cen: c.id, carr: carreira.id, ex: null }));
       });
       linhas.push({ celulas: totalCelulas, total: true });
       painel.append(secao('Custo por exercício', criar('div', { class: 'duas' }, graf, tabela({
@@ -240,8 +236,8 @@ export async function telaProjecao(container, ctx) {
         .then((g) => limparPainel.push(g));
       const cols = [{ texto: 'Exercício' }];
       for (const d of dados) cols.push({ texto: `${d.p.nome}: anual`, num: true }, { texto: `${d.p.nome}: acumulado`, num: true }, { texto: `${d.p.nome}: %`, num: true });
-      const linhas = resultado.exercicios.map((ex, i) => [String(ex.ano), ...dados.flatMap((d) => [reais(d.anual[i]), reais(d.acum[i]), percentual(d.pct[i])])]);
-      linhas.push({ celulas: ['Total', ...dados.flatMap((d) => [reais(soma(d.anual)), reais(d.acum[fim]), percentual(relativo(soma(d.anual), soma(atuais)))])], total: true });
+      const linhas = resultado.exercicios.map((ex, i) => [String(ex.ano), ...dados.flatMap((d) => [mem(reais(d.anual[i]), { medida: 'impacto', cen: d.p.id, carr: carreira.id, ex: ex.ano }), mem(reais(d.acum[i]), acumuladoAte(d.p.id, ex.ano)), mem(percentual(d.pct[i]), { medida: 'pct', cen: d.p.id, carr: carreira.id, ex: ex.ano })])]);
+      linhas.push({ celulas: ['Total', ...dados.flatMap((d) => [mem(reais(soma(d.anual)), { medida: 'impacto', cen: d.p.id, carr: carreira.id, ex: null }), mem(reais(d.acum[fim]), { medida: 'impacto', cen: d.p.id, carr: carreira.id, ex: null }), mem(percentual(relativo(soma(d.anual), soma(atuais))), { medida: 'pct', cen: d.p.id, carr: carreira.id, ex: null })])], total: true });
       painel.append(secao('Impacto incremental: proposta menos cenário atual', criar('div', { class: 'duas' }, graf, tabela({
         legenda: legendaFic('Impacto (R$)'), colunas: cols, linhas,
       })), criar('p', { class: 'small muted' }, 'Impacto = proposta menos atual, com a mesma revisão geral nos dois. "n/d" quando o custo atual é zero.')));
@@ -255,16 +251,20 @@ export async function telaProjecao(container, ctx) {
         esvaziar(alvo);
         const c = sels[escolhido];
         const comp = componentesAnuais(resultado, c);
-        const { vv, d13, fer, enc, tot } = comp;
+        const { vv, d13, fer, enc, tot, ina } = comp;
         const graf = criar('div', { class: 'grafico' });
         desenharGrafico(graf, specComponentes(resultado, c, comp, ficticio()))
           .then((g) => limparPainel.push(g));
-        const linhas = resultado.exercicios.map((ex, i) => [String(ex.ano), reais(vv[i]), reais(d13[i]), reais(fer[i]), reais(enc[i]), reais(tot[i])]);
-        linhas.push({ celulas: ['Total', reais(soma(vv)), reais(soma(d13)), reais(soma(fer)), reais(soma(enc)), reais(soma(tot))], total: true });
+        const al = (comp, ex = null) => ({ cen: c.id, carr: carreira.id, ex, comp });
+        const alI = (ex = null) => ({ ...al('total', ex), base: 'inativos' });
+        const linhas = resultado.exercicios.map((ex, i) => [String(ex.ano), mem(reais(vv[i]), al(COMP_VANTAGENS, ex.ano)), mem(reais(d13[i]), al('decimo_terceiro', ex.ano)), mem(reais(fer[i]), al('terco_ferias', ex.ano)), mem(reais(enc[i]), al('encargos', ex.ano)),
+          ...(ina ? [mem(reais(ina[i]), alI(ex.ano))] : []), mem(reais(tot[i]), al('total', ex.ano))]);
+        linhas.push({ celulas: ['Total', mem(reais(soma(vv)), al(COMP_VANTAGENS)), mem(reais(soma(d13)), al('decimo_terceiro')), mem(reais(soma(fer)), al('terco_ferias')), mem(reais(soma(enc)), al('encargos')),
+          ...(ina ? [mem(reais(soma(ina)), alI())] : []), mem(reais(soma(tot)), al('total'))], total: true });
         alvo.append(criar('div', { class: 'duas' }, graf, tabela({
           legenda: legendaFic(`Componentes do custo: ${c.nome} (R$)`),
           colunas: [{ texto: 'Exercício' }, { texto: 'Vencimentos e vantagens', num: true }, { texto: '13º salário', num: true }, { texto: '1/3 de férias', num: true },
-            { texto: `Encargos (${percentual(estado.estudo.estudo.encargos_patronais)})`, num: true }, { texto: 'Total', num: true }],
+            { texto: `Encargos (${percentual(estado.estudo.estudo.encargos_patronais)})`, num: true }, ...(ina ? [{ texto: NOME_COMP_INATIVOS, num: true }] : []), { texto: 'Total', num: true }],
           linhas,
         })));
       };
@@ -282,76 +282,18 @@ export async function telaProjecao(container, ctx) {
       const janelas = sels.map((c) => janela12(c.mensal.total));
       const cols = [{ texto: 'Mês' }];
       sels.forEach((c) => cols.push({ texto: `${c.nome}: mês`, num: true }, { texto: `${c.nome}: 12 meses`, num: true }));
-      const linhas = resultado.meses.map((m, i) => [m, ...sels.flatMap((c, k) => [reais(c.mensal.total[i]), janelas[k][i] === null ? '-' : reais(janelas[k][i])])]);
+      const anoDoMes = (i) => resultado.exercicios.find((x) => i >= x.inicio && i <= x.fim).ano;
+      const linhas = resultado.meses.map((m, i) => [m, ...sels.flatMap((c, k) => [
+        mem(reais(c.mensal.total[i]), { cen: c.id, carr: carreira.id, ex: anoDoMes(i), mes: m, comp: 'total' }),
+        janelas[k][i] === null ? '-' : mem(reais(janelas[k][i]), { cen: c.id, carr: carreira.id, ex: anoDoMes(i), mes: m, mesDe: resultado.meses[i - 11], comp: 'total' }),
+      ])]);
       painel.append(secao('Mensal e janelas de 12 meses',
         criar('p', { class: 'small' }, 'A janela de 12 meses fica disponível a partir do 12º mês projetado; nos 11 primeiros meses a tela mostra "-", nunca zero.'),
         graf, tabela({ legenda: legendaFic('Custo mensal e janela móvel de 12 meses (R$)'), colunas: cols, linhas, classe: 'tabela-longa' })));
     }
   }
 
-  // ---- parâmetros do estudo (diálogo)
-  function dialogoParametros(recalcular) {
-    const e = estado.estudo.estudo;
-    const campos = {};
-    const f = (chave, opts) => { campos[chave] = campo(opts); return campos[chave].no; };
-    const msg = criar('div', { class: 'dialogo-msg' });
-    const mesesFerias = campo({
-      rotulo: 'Férias concentradas: meses e percentuais (ex.: 1=50; 7=50)', valor: e.ferias_terco.meses.map((m) => `${m.mes}=${decimalParaCampo(m.percentual)}`).join('; '),
-      ajuda: 'Só vale na distribuição "concentrada". Os percentuais devem somar 100.',
-    });
-    const corpo = criar('div', { class: 'grade-dialogo' }, msg,
-      f('nome', { rotulo: 'Nome do estudo', valor: e.nome, maxlength: 80 }),
-      f('mes', { rotulo: 'Mês da posição da base (AAAA-MM)', valor: e.mes_posicao }),
-      f('ex', { rotulo: 'Horizonte (exercícios)', valor: String(e.exercicios), inputmode: 'numeric', ajuda: 'De 3 a 30, contados do exercício da vigência.' }),
-      f('enc', { rotulo: 'Encargos patronais (%)', valor: decimalParaCampo(e.encargos_patronais), inputmode: 'decimal' }),
-      f('saida', { rotulo: 'Taxa anual de saída (%)', valor: decimalParaCampo(e.taxa_saida_anual), inputmode: 'decimal', ajuda: 'De 0 a 50. A mesma para todas as linhas e cenários.' }),
-      f('d13', { rotulo: 'Calcular o 13º salário', tipo: 'caixa', valor: e.decimo_terceiro.ativo }),
-      f('d13mes', { rotulo: 'Mês da 1ª parcela do 13º (vazio = tudo em dezembro)', valor: e.decimo_terceiro.mes_primeira_parcela === null ? '' : String(e.decimo_terceiro.mes_primeira_parcela), inputmode: 'numeric' }),
-      f('d13pct', { rotulo: 'Percentual da 1ª parcela do 13º (%)', valor: decimalParaCampo(e.decimo_terceiro.pct_primeira_parcela), inputmode: 'decimal' }),
-      f('fer', { rotulo: 'Calcular o adicional de 1/3 de férias', tipo: 'caixa', valor: e.ferias_terco.ativo }),
-      f('ferdist', { rotulo: 'Distribuição das férias no ano', tipo: 'selecao', valor: e.ferias_terco.distribuicao, opcoes: [{ valor: 'uniforme', texto: 'Uniforme (1/12 por mês)' }, { valor: 'concentrada', texto: 'Concentrada em meses' }] }),
-      mesesFerias.no,
-      f('e13', { rotulo: 'Encargos incidem sobre o 13º', tipo: 'caixa', valor: e.encargos_incidem.decimo_terceiro }),
-      f('efe', { rotulo: 'Encargos incidem sobre o 1/3 de férias', tipo: 'caixa', valor: e.encargos_incidem.terco_ferias }),
-      f('fixa', { rotulo: 'A parcela fixa em reais integra a remuneração (13º e 1/3)', tipo: 'caixa', valor: e.fixa_integra_remuneracao }),
-      f('notas', { rotulo: 'Notas livres (sem nomes de pessoas)', tipo: 'area', valor: e.notas, linhas: 3 }));
-    abrirDialogo({
-      titulo: 'Parâmetros do estudo', largo: true, corpo,
-      acoes: [{ texto: 'Cancelar' }, {
-        texto: 'Aplicar', variante: 'prim', manter: true,
-        aoClicar: (fechar) => {
-          esvaziar(msg);
-          const v = (k) => campos[k].entrada;
-          const num = (t) => (/^\d+$/.test(t.trim()) ? Number(t.trim()) : t.trim());
-          const meses = lerRotulos(mesesFerias.entrada.value).map((p) => {
-            const [m, pc] = p.split('=');
-            return { mes: num(m ?? ''), percentual: campoParaDecimal(pc ?? '') };
-          }).filter((x) => x.mes !== '');
-          const cand = copia(estado.estudo);
-          Object.assign(cand.estudo, {
-            nome: v('nome').value.trim(), mes_posicao: v('mes').value.trim(), exercicios: num(v('ex').value),
-            encargos_patronais: campoParaDecimal(v('enc').value), taxa_saida_anual: campoParaDecimal(v('saida').value),
-            decimo_terceiro: { ativo: v('d13').checked, mes_primeira_parcela: v('d13mes').value.trim() === '' ? null : num(v('d13mes').value), pct_primeira_parcela: campoParaDecimal(v('d13pct').value) },
-            ferias_terco: { ativo: v('fer').checked, distribuicao: v('ferdist').value, meses: v('ferdist').value === 'uniforme' ? [] : meses },
-            encargos_incidem: { decimo_terceiro: v('e13').checked, terco_ferias: v('efe').checked },
-            fixa_integra_remuneracao: v('fixa').checked, notas: v('notas').value,
-          });
-          const val = validarEstudo(cand);
-          if (!val.ok) {
-            msg.append(faixa('erro', criar('strong', {}, `${val.erros.length} ${val.erros.length === 1 ? 'problema' : 'problemas'}:`),
-              criar('ul', { class: 'lista-simples' }, val.erros.slice(0, 6).map((x) => criar('li', {}, x.mensagem)))));
-            return false;
-          }
-          editar((x) => { x.estudo = cand.estudo; });
-          fechar();
-          recalcular();
-          return undefined;
-        },
-      }],
-    });
-  }
-
   parar = () => {};
   await desenhar();
-  return () => { limpaGraficos(); desfazerReuniao(); parar(); };
+  return () => { limpaGraficos(); parar(); };
 }

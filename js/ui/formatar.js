@@ -4,6 +4,11 @@ const decimal1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maxi
 const decimal2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** 123456 -> "R$ 1.234,56". null -> "-". */
+/** Custo médio por servidor-mês sem servidores ativos no exercício (todos aposentados): nunca R$ 0,00. */
+export const SEM_ATIVOS = 'sem servidores ativos';
+/** `reais`, ou "sem servidores ativos" quando o custo médio é `null`. */
+export const reaisMedio = (centavos) => (centavos === null || centavos === undefined ? SEM_ATIVOS : reais(centavos));
+
 export function reais(centavos) {
   if (centavos === null || centavos === undefined) return '-';
   return moeda.format(centavos / 100).replace(/ /g, ' ');

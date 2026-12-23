@@ -18,7 +18,7 @@ export function faixa(tipo, ...conteudo) {
 }
 
 export function selo(texto, tipo = 'neutro') {
-  const icone = { ok: '✔ ', erro: '✖ ', aviso: '▲ ', info: '● ' }[tipo] ?? '';
+  const icone = { ok: '✔ ', erro: '✖ ', aviso: '▲ ', info: '● ', prudencial: '◆ ' }[tipo] ?? '';
   return criar('span', { class: `selo selo-${tipo}` }, icone ? criar('span', { 'aria-hidden': 'true' }, icone) : null, texto);
 }
 
@@ -45,8 +45,9 @@ export function anunciar(texto) {
 // ----------------------------------------------------------------------------- botões
 
 /** variante: prim | fant | perigo. */
-export function botao(texto, { variante = 'fant', aoClicar = null, desabilitado = false, tipo = 'button', atributos = {} } = {}) {
-  const b = criar('button', { type: tipo, class: `btn btn-${variante}`, disabled: desabilitado, ...atributos }, texto);
+export function botao(texto, { variante = 'fant', aoClicar = null, desabilitado = false, tipo = 'button', atributos = {}, grava = false } = {}) {
+  // `grava`: o botão altera ou importa dados do estudo; o modo Leitor remove todo botão marcado com data-grava (modo-leitor.js).
+  const b = criar('button', { type: tipo, class: `btn btn-${variante}`, disabled: desabilitado, 'data-grava': grava, ...atributos }, texto);
   if (aoClicar) b.addEventListener('click', (e) => aoClicar(e, b));
   return b;
 }
@@ -193,21 +194,23 @@ export function nomeDoCaminho(caminho) {
  * Tabela com legenda. `colunas`: [{texto, num}]. `linhas`: [{celulas: [...], total, classe}] ou listas simples.
  * A primeira célula de cada linha é cabeçalho de linha (th scope="row") quando `cabecalhoLinha`.
  */
-export function tabela({ legenda, legendaVisivel = true, colunas, linhas, cabecalhoLinha = true, classe = '', rolagem = true }) {
+export function tabela({ legenda, legendaVisivel = true, colunas, linhas, cabecalhoLinha = true, classe = '', rolagem = true, lista = false }) {
   const cab = criar('tr', {}, colunas.map((c) => criar('th', { scope: 'col', class: c.num ? 'n' : null }, c.texto)));
   const corpo = linhas.map((l) => {
     const linha = Array.isArray(l) ? { celulas: l } : l;
     const celulas = linha.celulas.map((c, i) => {
       const num = colunas[i]?.num;
-      if (cabecalhoLinha && i === 0) return criar('th', { scope: 'row' }, c);
-      return criar('td', { class: num ? 'n' : null }, c);
+      // `lista`: a 360 px a tabela vira lista (cada linha um cartão, cada célula com o nome da coluna em data-rotulo; v2-apresentacao.css)
+      const rotulo = lista ? colunas[i]?.texto ?? null : null;
+      if (cabecalhoLinha && i === 0) return criar('th', { scope: 'row', 'data-rotulo': rotulo }, c);
+      return criar('td', { class: num ? 'n' : null, 'data-rotulo': rotulo }, c);
     });
     return criar('tr', { class: [linha.total ? 'total' : '', linha.classe ?? ''].join(' ').trim() || null }, celulas);
   });
   // B5: com rolagem, a legenda visível fica FORA da área rolável (não é cortada em telas estreitas); a <caption> continua na
   // tabela, só para leitores de tela.
   const fora = rolagem && legendaVisivel && typeof legenda === 'string';
-  const t = criar('table', { class: classe },
+  const t = criar('table', { class: [classe, lista ? 'tabela-lista' : ''].join(' ').trim() },
     criar('caption', { class: legendaVisivel && !fora ? null : 'so-leitor' }, legenda),
     criar('thead', {}, cab), criar('tbody', {}, corpo));
   if (!rolagem) return t;
@@ -280,7 +283,16 @@ export function abrirDialogo({ titulo, corpo, acoes: lista = [], aoFechar = null
     rodape.append(b);
   }
   dlg.append(criar('h2', { id: idTitulo }, titulo), criar('div', { class: 'dialogo-corpo' }, corpo), rodape);
-  dlg.addEventListener('close', () => { dlg.remove(); if (aoFechar) aoFechar(); });
+  // Quem abriu recebe o foco de volta. Se a tela foi redesenhada com o diálogo aberto (ex.: a barra do estudo ao terminar de
+  // salvar), o elemento original já não existe: o foco vai ao elemento novo com o mesmo id, em vez de cair no documento.
+  const quemAbriu = document.activeElement;
+  const idQuemAbriu = quemAbriu?.id || null;
+  dlg.addEventListener('close', () => {
+    dlg.remove();
+    if (aoFechar) aoFechar();
+    const alvo = quemAbriu?.isConnected ? quemAbriu : (idQuemAbriu ? document.getElementById(idQuemAbriu) : null);
+    if (alvo && document.activeElement !== alvo && (document.activeElement === document.body || !document.activeElement)) alvo.focus();
+  });
   document.body.append(dlg);
   dlg.showModal();
   return { dialogo: dlg, fechar, rodape };
@@ -307,6 +319,22 @@ export function confirmar({ titulo, texto, confirmar: rotulo = 'Confirmar', peri
 export function secao(titulo, ...filhos) {
   const id = novoIdDom('sec');
   return criar('section', { class: 'cartao', 'aria-labelledby': id }, criar('h2', { id }, titulo), ...filhos);
+}
+
+/** Subseção dentro de um cartão de seção (cadastro de Carreiras): título de nível 3, sem moldura própria. */
+export function subsecao(titulo, ...filhos) {
+  const id = novoIdDom('sub');
+  return criar('section', { class: 'subsecao', 'aria-labelledby': id }, criar('h3', { id }, titulo), ...filhos);
+}
+
+/** Põe o rótulo da coluna em cada célula (o CSS usa para mostrar a tabela como cartões no celular). */
+export function comoCartoes(no) {
+  const t = no.querySelector('table');
+  if (!t) return no;
+  t.classList.add('tabela-cartoes');
+  const rotulos = [...t.querySelectorAll('thead th')].map((th) => th.textContent);
+  for (const tr of t.querySelectorAll('tbody tr')) [...tr.children].forEach((c, i) => c.setAttribute('data-rotulo', rotulos[i] ?? ''));
+  return no;
 }
 
 /** Selo do tipo de dados do estudo. */

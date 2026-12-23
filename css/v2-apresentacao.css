@@ -1,0 +1,190 @@
+/* Redesign v2 (#493, etapa R, parte 2, frente Apresentação): tabelas da Memória de Cálculo em lista no celular, Premissas e método e
+   Modo reunião completo. Só tokens de tokens.css e os derivados de v2.css; nenhuma cor nova. Sem estilo embutido (CSP style-src 'self'). */
+
+/* ---- Tabelas do painel da Memória de Cálculo viram lista abaixo de 600 px (CA-35.5): cada linha é um cartão e cada célula traz o nome da coluna */
+@media (max-width: 599px) {
+  :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista { display: block; border: 0; background: transparent; }
+  :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista tbody, :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista tr { display: block; width: 100%; }
+  :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista tr { margin-bottom: var(--space-2); padding: var(--space-1) 0; border: var(--border-width) solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+  :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista th, :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista td { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: var(--space-1) var(--space-3); width: auto; padding: var(--space-1) var(--space-3); border: 0; background: transparent; text-align: right; overflow-wrap: anywhere; position: static; }
+  :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista th[scope="row"] { font-weight: 700; text-align: left; }
+  :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista td::before, :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista th[scope="row"]::before { content: attr(data-rotulo); flex: 1 1 auto; margin-right: auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; color: var(--text-muted); font-weight: 400; text-align: left; }
+  :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista th[scope="row"] { flex-direction: column; align-items: flex-start; gap: 0; }
+  :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista th[scope="row"]::before { font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+  :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista td:empty { display: none; }
+  :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista td.n { white-space: nowrap; overflow-wrap: normal; }
+  :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) .rolagem:has(> table.tabela-lista) { overflow-x: visible; }
+}
+
+/* ---- Premissas e método: cartões, itens em lista com valor, origem e "Editar" (spec: prototypes/v2-prototipo/premissas.html) */
+.area-premissas .cartao-v2 h2 { margin-bottom: var(--space-3); }
+.grupos-premissas { display: grid; gap: var(--space-4); }
+.grupo-premissas h3 { margin: 0 0 var(--space-1); font-size: var(--text-small-size); line-height: var(--text-small-line); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); }
+.premissas-lista { margin: 0; padding: 0; border-top: var(--border-width) solid var(--line); }
+.premissa { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto; align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-2) 0; border-bottom: var(--border-width) solid var(--line); }
+.premissa dt { color: var(--ink-soft); overflow-wrap: anywhere; }
+.premissa dd { margin: 0; }
+.premissa-valor { font-weight: 600; overflow-wrap: anywhere; }
+.premissa-origem { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-3); }
+.lista-metodo { margin: 0 0 var(--space-3); padding-left: var(--space-5); display: grid; gap: var(--space-2); list-style: decimal; }
+@media (max-width: 599px) {
+  .premissa { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .premissa-origem { justify-content: space-between; padding-top: var(--space-1); }
+}
+
+/* Abaixo de 860 px Premissas e método é só de leitura (como Carreiras e Base): sem "Editar", com o aviso */
+.aviso-premissas-cel { display: none; }
+@media (max-width: 859px) {
+  .aviso-premissas-cel { display: block; margin-bottom: var(--space-3); }
+  .premissa-editar { display: none; }
+}
+
+/* ---- Modo reunião completo (palco de tela cheia: prototypes/v2-prototipo/reuniao.html) */
+html.modo-reuniao { font-size: 100%; }
+html.modo-reuniao .topo, html.modo-reuniao .corpo, html.modo-reuniao .nav-cel, html.modo-reuniao .pular, html.modo-reuniao #faixa-tipo, html.modo-reuniao #barra, html.modo-reuniao #rodape-estudo { display: none; }
+html.modo-reuniao body { padding: 0; overflow: hidden; }
+.reuniao { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); }
+.reuniao-barra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-4); background: var(--sidebar); color: var(--on-accent); }
+.reuniao-marca { margin: 0; font-size: 1.125rem; line-height: 1.75rem; color: var(--on-accent); }
+.reuniao-cenario { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.reuniao-cenario .campo { margin: 0; display: flex; flex-direction: row; align-items: center; gap: var(--space-2); }
+.reuniao-cenario .campo label { margin: 0; color: var(--on-accent); }
+/* Barra do palco em roxo escuro (`sidebar`), como na especificação 5.7 e no protótipo: separa o palco da aplicação */
+.reuniao-barra .btn-fant { background: transparent; color: var(--on-accent); border-color: var(--sidebar-note); }
+.reuniao-barra .btn-fant:hover:not(:disabled) { background: var(--sidebar-hover); }
+.reuniao-barra .btn-prim { background: var(--on-accent); color: var(--accent); border-color: var(--on-accent); }
+.reuniao-barra .btn-prim:hover { background: var(--accent-soft); }
+.reuniao-barra .btn:disabled { color: var(--sidebar-note); }
+.reuniao-barra :focus-visible { outline-color: var(--focus-on-dark); }
+.reuniao-barra .seg { background: var(--sidebar-hover); border-color: var(--sidebar-note); }
+.reuniao-barra .seg-item { color: var(--accent-soft); }
+.reuniao-barra .seg-item:hover { background: var(--sidebar); }
+.reuniao-barra .seg-item[aria-current="true"] { background: var(--on-accent); color: var(--accent); }
+.reuniao-barra .barra-espaco { flex: 1; }
+.reuniao-palco { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4) var(--space-5); outline: none; }
+.reuniao-tela { max-width: 1180px; margin: 0 auto; }
+.reuniao-tela > h2 { font-size: 1.75rem; line-height: 2.25rem; margin-bottom: var(--space-3); }
+.reuniao-lead { font-size: 1.5rem; line-height: 2rem; margin: 0 0 var(--space-1); }
+.reuniao-legenda { font-size: 1.125rem; line-height: 1.75rem; margin: 0 0 var(--space-3); }
+.reuniao-grande { margin: 0 0 var(--space-2); font-size: 3.5rem; line-height: 4rem; font-weight: 700; color: var(--accent-dark); }
+.reuniao-grande-pct { font-size: 1.75rem; white-space: nowrap; }
+.reuniao-grande .valor-memoria { min-height: 0; color: var(--accent-dark); }
+.reuniao-frase { font-size: 1.375rem; line-height: 2rem; max-width: 60ch; }
+.reuniao-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-4); }
+.reuniao .kpi { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-xl); box-shadow: var(--shadow-card); }
+.reuniao .kpi-rotulo { color: var(--ink-soft); font-size: 1.125rem; line-height: 1.75rem; }
+.reuniao .kpi-valor { font-size: 2rem; line-height: 2.5rem; font-weight: 700; overflow-wrap: anywhere; }
+.reuniao-linha { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
+.reuniao-linha .campo { margin: 0; }
+.reuniao-linha p { margin: 0; }
+.reuniao-barras { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.reuniao .barra-h { display: grid; grid-template-columns: minmax(150px, 0.8fr) minmax(0, 2.4fr) minmax(220px, 1.2fr); align-items: center; gap: var(--space-3); font-size: 1.375rem; line-height: 1.875rem; }
+.reuniao .barra-h-trilho { display: block; height: 28px; background: var(--accent-soft); border-radius: var(--radius-pill); overflow: hidden; }
+.reuniao .barra-h-trilho i { display: block; width: var(--p, 0%); height: 100%; background: var(--accent); border-radius: var(--radius-pill); }
+.reuniao .barra-h strong { text-align: right; overflow-wrap: anywhere; }
+.reuniao-meses { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-1); align-items: end; height: 340px; }
+.reuniao-meses li { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; align-items: end; height: 100%; gap: var(--space-1); }
+.reuniao-meses .mes-nome { grid-row: 3; color: var(--ink-soft); font-size: 1.25rem; line-height: 1.75rem; }
+.reuniao-meses .mes-valor { grid-row: 1; font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; }
+.reuniao-meses .mes-barra { grid-row: 2; display: flex; align-items: flex-end; width: 100%; height: 100%; }
+.reuniao-meses .mes-barra i { display: block; width: 100%; height: var(--p, 0%); background: var(--accent); border-radius: 4px 4px 0 0; }
+.reuniao-meses .valor-memoria { min-height: 28px; padding: 0; margin: 0; gap: 2px; }
+.reuniao-meses .valor-memoria .icone-memoria { width: 14px; height: 14px; }
+.reuniao .so-estreito { display: none; }
+.reuniao-premissas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-5); margin: 0 0 var(--space-3); }
+.reuniao-premissas { font-size: 1.25rem; line-height: 1.75rem; }
+.reuniao-premissas > div { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--border-width) solid var(--line); }
+.reuniao-premissas dt { color: var(--ink-soft); }
+.reuniao-premissas dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.reuniao-rodape { margin: 0 0 var(--space-2); font-size: 1.125rem; }
+.reuniao-rodape code { font-size: var(--text-small-size); }
+/* Tabelas do palco (Por ano e Carreiras): texto de sala, linhas compactas; o título e a soma ficam em destaque */
+.reuniao-tabela { overflow-x: auto; }
+.reuniao .tabela-resumo { font-size: 1.125rem; line-height: 1.5rem; }
+.reuniao .tabela-resumo th, .reuniao .tabela-resumo td { padding: 2px var(--space-3); }
+.reuniao-anual { margin-top: var(--space-3); }
+.reuniao .tabela-resumo td.n, .reuniao .tabela-resumo th.n { text-align: right; }
+.reuniao-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-4); background: var(--surface); border-top: var(--border-width) solid var(--line); }
+.reuniao-nav ol { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
+.reuniao-nav ol button { min-height: var(--size-touch); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-soft); font: 600 var(--text-small-size) / var(--text-small-line) var(--font-base); cursor: pointer; }
+.reuniao-nav ol button:hover { background: var(--accent-soft); }
+.reuniao-nav ol button[aria-current="step"] { background: var(--accent); color: var(--on-accent); }
+.reuniao :focus-visible { outline-offset: 2px; }
+/* A 1280 x 720 as quatro telas cabem sem rolar: números e espaços um pouco menores quando a janela é baixa */
+@media (max-height: 760px) and (min-width: 860px) {
+  .reuniao-palco { padding: var(--space-3) var(--space-5); }
+  .reuniao-grande { font-size: 3rem; line-height: 3.5rem; }
+  .reuniao-kpis { margin-top: var(--space-3); }
+  .reuniao-meses { height: 300px; }
+  .reuniao-barras { gap: var(--space-2); }
+  .reuniao-tela > h2 { margin-bottom: var(--space-2); }
+}
+@media (max-width: 859px) {
+  .reuniao-barra { padding: var(--space-2) var(--space-3); }
+  .reuniao-palco { padding: var(--space-3); }
+  .reuniao-tela > h2 { font-size: 1.375rem; line-height: 1.875rem; }
+  .reuniao-grande { font-size: 1.75rem; line-height: 2.25rem; overflow-wrap: anywhere; }
+  .reuniao-grande-pct { font-size: 1.25rem; }
+  .reuniao-grande .valor-memoria, .reuniao .kpi-valor .valor-memoria { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: left; }
+  .reuniao-kpis { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .reuniao .barra-h { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); font-size: 1rem; }
+  .reuniao .barra-h strong { text-align: left; }
+  .reuniao .texto-longo { display: none; }
+  .reuniao .texto-curto { display: inline; }
+  .reuniao-meses { height: auto; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .reuniao-meses li { grid-template-columns: 3rem minmax(0, 1fr) auto; grid-template-rows: auto; align-items: center; justify-items: stretch; }
+  .reuniao-meses .mes-nome, .reuniao-meses .mes-valor, .reuniao-meses .mes-barra { grid-row: 1; }
+  .reuniao-meses .mes-barra { height: 16px; align-items: center; background: var(--accent-soft); border-radius: var(--radius-pill); overflow: hidden; }
+  .reuniao-meses .mes-barra i { width: var(--p, 0%); height: 100%; border-radius: var(--radius-pill); }
+  .reuniao .so-largo { display: none; }
+  .reuniao .so-estreito { display: inline; }
+  .reuniao-premissas { grid-template-columns: minmax(0, 1fr); }
+  .reuniao-nav { padding: var(--space-2) var(--space-3); }
+  .reuniao-nav ol li { flex: 1; }
+  .reuniao-nav ol button { width: 100%; padding: 0 var(--space-1); }
+}
+/* Celular: barra de duas linhas (marca, selo e Sair; cenário e botões só com ícone) e rodapé de uma linha (setas e bolinhas numeradas).
+   As duas barras juntas ficam perto de 20% da altura; os nomes dos botões continuam no aria-label e os passos no texto do botão. */
+@media (max-width: 599px) {
+  .reuniao-barra { gap: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-3); }
+  .reuniao-marca { order: 1; font-size: 1rem; line-height: 1.5rem; }
+  .reuniao-barra > .selo { order: 2; }
+  .reuniao-barra > .barra-espaco { order: 3; }
+  .reuniao-barra #btn-sair-reuniao { order: 4; }
+  .reuniao-cenario { order: 5; flex: 1 1 auto; gap: var(--space-1) var(--space-2); }
+  .reuniao-cenario .campo { flex: 1 1 100%; }
+  .reuniao-cenario .campo select { flex: 1; min-width: 0; }
+  .reuniao-barra #btn-reuniao-memoria { order: 6; }
+  .reuniao-barra #btn-reuniao-exportar { order: 7; }
+  .reuniao .texto-rot, .reuniao-barra #btn-reuniao-memoria .texto-curto { display: none; }
+  .reuniao-barra #btn-reuniao-memoria, .reuniao-barra #btn-reuniao-exportar { padding: 0; min-width: var(--size-touch); justify-content: center; }
+  .reuniao-barra .seg-item { padding: 0 var(--space-2); }
+  .reuniao-nav { flex-wrap: nowrap; gap: var(--space-1); }
+  .reuniao-nav ol { order: 0; width: auto; flex: 1; flex-wrap: nowrap; justify-content: center; gap: 2px; }
+  .reuniao-nav ol li { flex: 0 1 36px; }
+  .reuniao-nav ol button { font-size: 0; padding: 0; min-width: 0; }
+  .reuniao-nav ol button::before { content: attr(data-n); font-size: var(--text-small-size); line-height: var(--text-small-line); }
+  .reuniao-nav > .btn { flex: none; min-width: var(--size-touch); padding: 0; justify-content: center; }
+  .reuniao-lead, .reuniao-frase { font-size: 1.125rem; line-height: 1.75rem; }
+  .reuniao .kpi-valor { font-size: 1.25rem; line-height: 1.75rem; }
+  .reuniao .kpi-rotulo { font-size: 1rem; line-height: 1.5rem; }
+  .reuniao-meses .mes-nome, .reuniao-meses .mes-valor { font-size: 1rem; line-height: 1.5rem; }
+  .reuniao-premissas, .reuniao-rodape, .reuniao-legenda { font-size: 1rem; line-height: 1.5rem; }
+  .reuniao .tabela-resumo { font-size: 1rem; line-height: 1.5rem; }
+}
+.reuniao-aviso:empty { display: none; }
+.reuniao-aviso { padding: 0 var(--space-4) var(--space-2); max-height: 30%; overflow-y: auto; }
+.reuniao-aviso .faixa { margin: var(--space-1) 0 0; }
+
+/* Bloco "Arredondamento (δ)" da Memória de Cálculo: recolhido por padrão; o conteúdo fica dentro da caixa, com recuo, e o rótulo diz o que o toque faz */
+.pm-corpo details[data-arredondamento] { margin: var(--space-3) 0 0; }
+.pm-corpo details[data-arredondamento] > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-weight: 600; color: var(--accent); }
+.pm-corpo details[data-arredondamento] > summary::after { content: "toque para abrir"; font-weight: 400; font-size: var(--text-small-size); color: var(--ink-soft); }
+.pm-corpo details[data-arredondamento][open] > summary::after { content: "toque para fechar"; }
+.pm-corpo details[data-arredondamento][open] > summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.pm-corpo details[data-arredondamento] > .recolhida-corpo { padding-top: var(--space-2); overflow-wrap: anywhere; }
+
+/* ---- Resumo da reunião na conta à parte (etapa 6, PR 2): o bloco dos inativos não encosta na tabela dos ativos */
+.reuniao-sub { margin: var(--space-4) 0 var(--space-2); font: 600 var(--text-body-size, 1rem) / 1.3 var(--font-base); }
+#bloco-inativos-a-parte-reuniao { margin-top: var(--space-4); }

@@ -5,11 +5,19 @@
 //
 // gerarPptx não conhece o navegador: `desenhar(spec, { largura, altura, larguraPol })` devolve o PNG como data URL e
 // `logos` vem de exportacao/logos.js. Assim o gerador roda em Node nos testes.
+import { blocoAParte, decomposicao, rotuloInativos } from '../ui/inativos.js';
+import { AVISO_A_PARTE_APOSENTADORIA, temAposentadoriaPorRegra } from '../ui/telas/config-inativos.js';
+import { carreirasInativosPequenos, textoAvisoInativos } from './inativos-pequenos.js';
 import { agregado, porExercicio, relativo } from '../motor/agregacoes.js';
+import { carreirasAbaixoDeK, textoAvisoCarreira } from '../motor/protecao.js';
 import { FRASE_AVISO, milhoes, percentual, reais } from '../ui/formatar.js';
-import { abreviar, carreiraPrincipal, cenariosDe, indiceVigencia, premissasResumidas, tabelaImpacto } from './dados.js';
+import { NOME_ALERTA, FRASE_LRF, dataBr, mesCurto, nomeFaixa, piorFaixa, todosAlertas } from '../ui/lrf-formato.js';
+import { FRASE_SENSIBILIDADE, NOTA_EXITO, anosTexto, tornadoDoResultado } from '../ui/sensibilidade-formato.js';
+import { montarSelecao } from '../ui/pacotes-estado.js';
+import { avisosDoNo, dinheiro as dinPac, nomeDoNo, pct as pctPac } from '../ui/pacotes-formato.js';
+import { abreviar, avisoAConferir, carreiraPrincipal, cenariosDe, indiceVigencia, premissasResumidas, tabelaImpacto } from './dados.js';
 import {
-  agregadoAnual, componentesAnuais, dadosImpacto, seriesComposicao, specComponentes, specComposicao, specCusto, specEvolucao, specImpacto,
+  agregadoAnual, componentesAnuais, dadosImpacto, seriesComposicao, specComponentes, specComposicao, specCusto, specEvolucao, specImpacto, dinheiroNaUnidade, unidadeTornado,
 } from './graficos.js';
 
 // Tokens (tokens.css), sem "#".
@@ -148,10 +156,10 @@ function premissas(c) {
       runs.push({ text: `${it.rotulo}: `, options: { bold: true, color: COR.ink } });
       runs.push({ text: it.valor, options: { color: COR.ink, breakLine: i < lista.length - 1 } });
     });
-    c.texto(s, runs, { x, y: 2.2, w: 6.0, h: 4.4, fontSize: 18, valign: 'top', paraSpaceAfter: 8 });
+    c.texto(s, runs, { x, y: 2.2, w: 6.0, h: 4.4, fontSize: itens.length > 14 ? 15 : 18, valign: 'top', paraSpaceAfter: itens.length > 14 ? 5 : 8 });
   };
-  coluna(itens.slice(0, 6), MARGEM);
-  coluna(itens.slice(6, 12), MARGEM + 6.33);
+  coluna(itens.slice(0, 7), MARGEM);
+  coluna(itens.slice(7, 17), MARGEM + 6.33);
 }
 
 /** Formata os valores da tabela de impacto: reais com centavos, ou milhares inteiros se não couber. */
@@ -227,6 +235,148 @@ async function slideCusto(c, ctx) {
     : `O custo anual do cenário atual vai de ${mi(porExercicio(atual.mensal.total, res)[0].valor)} em ${res.exercicios[0].ano} a ${mi(valorFim(atual))} em ${ano}`;
   const s = c.novo({ titulo, nota: c.m.notaFonte });
   await c.imagem(s, spec, { x: MARGEM, y: 2.2, w: LARGURA_UTIL, h: 4.4 });
+  const dec = decomposicao(atual);
+  if (dec) { // aposentadoria por regra: o total soma os inativos gerados; a queda dos ativos não é economia
+    c.texto(s, `O custo inclui ${rotuloInativos(res) === 'inativos e pensionistas' ? 'os inativos e pensionistas' : 'os inativos gerados pelas aposentadorias'}. Cenário atual no horizonte: ativos ${mi(dec.ativos)} e ${rotuloInativos(res) === 'inativos e pensionistas' ? 'inativos e pensionistas' : 'inativos gerados'} ${mi(dec.inativos)}.`,
+      { x: MARGEM, y: 6.62, w: LARGURA_UTIL, h: 0.3, fontSize: 12, color: COR.inkSoft, valign: 'middle' });
+  } else if (blocoAParte(atual)) { // conta à parte: o gráfico é só dos ativos
+    c.texto(s, 'Só ativos. Inativos e pensionistas estão à parte, no slide dedicado.', { x: MARGEM, y: 6.62, w: LARGURA_UTIL, h: 0.3, fontSize: 12, color: COR.inkSoft, valign: 'middle' });
+  }
+}
+
+/**
+ * Slide "Inativos e pensionistas (conta à parte)": custo e impacto próprios do bloco, sem soma com os ativos (regras de população, 6.8).
+ * Só existe no modo `a_parte`.
+ */
+function slideInativosAParte(c, ctx) {
+  const { res, atual, propostas } = ctx;
+  if (!blocoAParte(atual)) return;
+  const p = propostas[0];
+  const comoTotal = (x) => ({ ...x, mensal: { ...x.mensal, total: x.mensal.inativos } });
+  const aviso = `Conta à parte: este bloco não soma com os ativos. ${temAposentadoriaPorRegra(c.m.estudo) ? AVISO_A_PARTE_APOSENTADORIA : ''}`.trim();
+  const fim = res.exercicios.length - 1;
+  if (!p || !blocoAParte(p)) {
+    const exAt = porExercicio(atual.mensal.inativos, res).map((x) => x.valor);
+    const { fmt, unidade } = formatadorDeTabela(exAt);
+    const s = c.novo({ titulo: `Inativos e pensionistas (conta à parte): ${mi(exAt[fim])} em ${res.exercicios[fim].ano}, sem somar aos ativos`, nota: c.m.notaFonte });
+    const corpo = res.exercicios.slice(0, MAX_LINHAS_TABELA).map((ex, i) => [celulaTab(String(ex.ano)), celulaTab(String(ex.meses), { num: true }), celulaTab(fmt(exAt[i]), { num: true })]);
+    s.addTable([['Exercício', 'Meses', `Inativos e pensionistas (${unidade})`].map((h) => celulaTab(h, { negrito: true, fundo: COR.accentSoft, num: h !== 'Exercício' })), ...corpo],
+      { x: MARGEM, y: 2.2, w: LARGURA_UTIL, colW: [3, 3, 6.33], rowH: 0.4, border: { type: 'solid', pt: 0.5, color: COR.borda } });
+    c.texto(s, aviso, { x: MARGEM, y: 6.2, w: LARGURA_UTIL, h: 0.6, fontSize: 12, color: COR.inkSoft, valign: 'middle' });
+    return;
+  }
+  const { linhas, cortou, t, vig } = tabelaDeImpacto(c, { atual: comoTotal(atual), proposta: comoTotal(p), res });
+  const lv = t.linhas[vig];
+  const sinal = (v) => (v >= 0 ? 'a mais' : 'a menos');
+  const s = c.novo({
+    titulo: `Inativos e pensionistas (conta à parte): ${nomeCurto(p.nome)} custa ${mi(lv.dif)} ${sinal(lv.dif)} em ${lv.ano} e ${mi(t.total.acum)} ${sinal(t.total.acum)} acumulados`,
+    nota: c.m.notaFonte,
+  });
+  s.addTable(linhas, { x: MARGEM, y: 2.2, w: LARGURA_UTIL, colW: [1.4, 2.4, 2.1, 2.1, 2.2, 2.13], rowH: 0.4, border: { type: 'solid', pt: 0.5, color: COR.borda } });
+  c.texto(s, `${aviso}${cortou ? ' Demais exercícios no arquivo Excel.' : ''}`, { x: MARGEM, y: 6.2, w: LARGURA_UTIL, h: 0.6, fontSize: 12, color: COR.inkSoft, valign: 'middle' });
+}
+
+/**
+ * Slide "Limites da LRF" (etapa 7, #17): faixa por quadrimestre, atual e proposta, margem até o prudencial, os alertas principais e a
+ * situação das datas do calendário. Só existe com a LRF ligada. A ferramenta informa; quem decide é o órgão.
+ */
+function slideLrf(c, ctx) {
+  const l = ctx.res.lrf;
+  if (!l || l.naoCalculada) return;
+  const pc = (t) => (t === null || t === undefined ? 'n/d' : `${percentual(t)}`);
+  const calculados = l.quadrimestres.filter((q) => !q.nd);
+  const pior = piorFaixa(l.resumo);
+  const titulo = l.resumo.semDados || !pior
+    ? 'Limites da LRF: nenhum quadrimestre tem 12 meses calculados (n/d)'
+    : `Limites da LRF: a pior faixa do horizonte é ${nomeFaixa(pior).toLowerCase()}${l.resumo.mudaDeFaixa ? ', e a proposta muda a faixa do cenário atual' : ''}`;
+  const s = c.novo({ titulo, nota: c.m.notaFonte });
+  const comProposta = ctx.propostas.length > 0;
+  const cab = ['Quadrimestre', 'Atual: % do limite', 'Atual: faixa', ...(comProposta ? ['Proposta: % do limite', 'Proposta: faixa', 'Margem até o prudencial (R$)'] : [])];
+  const maximo = Math.min(calculados.length, MAX_LINHAS_TABELA);
+  const corpo = calculados.slice(0, maximo).map((q) => [celulaTab(`${mesCurto(q.mes)} (${q.q}º)`), celulaTab(pc(q.cenarios.atual.pctLimite), { num: true }), celulaTab(nomeFaixa(q.cenarios.atual.faixa)),
+    ...(comProposta ? [celulaTab(pc(q.cenarios.proposta.pctLimite), { num: true }), celulaTab(nomeFaixa(q.cenarios.proposta.faixa)), celulaTab(reais(q.cenarios.proposta.margemPrudencial), { num: true })] : [])]);
+  if (corpo.length) {
+    s.addTable([cab.map((h, i) => celulaTab(h, { negrito: true, fundo: COR.accentSoft, num: h.includes('%') || h.includes('R$') })), ...corpo],
+      { x: MARGEM, y: 2.0, w: LARGURA_UTIL, colW: comProposta ? [2.2, 2.0, 1.8, 2.1, 1.8, 2.43] : [4, 4, 4.33], rowH: 0.34, border: { type: 'solid', pt: 0.5, color: COR.borda } });
+  }
+  const alertas = todosAlertas(ctx.res);
+  const vistos = new Set();
+  const principais = alertas.filter((a) => { const k = `${a.codigo}|${a.cenario}`; if (vistos.has(k)) return false; vistos.add(k); return true; }).slice(0, 3);
+  const cal = ctx.res.calendario;
+  const linhas = [
+    `Limite do Poder: ${percentual(l.limite.pct)} da RCL (${l.limite.origem === 'padrao' ? 'padrão da LRF' : 'informado'}). Despesa com ativos e inativos.${l.somenteEstudo ? ' Só o estudo: sem as outras despesas do Poder.' : ''}`,
+    ...(principais.length ? principais.map((a) => `${NOME_ALERTA[a.codigo] ?? a.codigo} (${a.cenario === 'proposta' ? 'proposta' : a.cenario === 'atual' ? 'atual' : 'atual e proposta'}, ${a.mes ? mesCurto(a.mes) : a.exercicio}): ${abreviar(a.texto, 120)}`) : ['Nenhum alerta da LRF.']),
+    ...(cal ? [cal.situacao === 'confirmado' ? `Datas do calendário confirmadas pelo usuário em ${dataBr(cal.confirmadoEm)}.` : 'Datas do calendário sugeridas e não confirmadas: sem alertas de calendário.'] : []),
+    `${FRASE_LRF} Base legal e textos da lei a conferir; detalhes no Excel.${calculados.length > maximo ? ' Demais quadrimestres no Excel.' : ''}`,
+  ];
+  c.texto(s, linhas.join('\n'), { x: MARGEM, y: 2.0 + 0.34 * (corpo.length + 1) + 0.15, w: LARGURA_UTIL, h: Math.max(1.2, 6.9 - (2.0 + 0.34 * (corpo.length + 1) + 0.15)), fontSize: 11, color: COR.inkSoft, valign: 'top', paraSpaceAfter: 3 });
+}
+
+/**
+ * Slide "Sensibilidade" (etapa 7, #18): o gráfico tornado do impacto acumulado (M1) por parâmetro, com a linha da base e a faixa combinada.
+ * Só existe se a análise foi rodada nesta versão do estudo (`m.sensibilidade`); a exportação não dispara os cálculos sozinha.
+ */
+const dinheiroTornado = (sens, v) => {
+  const vals = [...sens.tornado.flatMap((t) => [t.minimo, t.maximo]), sens.base.m1, ...(sens.extremos?.faixaM1 ? [sens.extremos.faixaM1.minimo, sens.extremos.faixaM1.maximo] : [])];
+  return dinheiroNaUnidade(v, unidadeTornado(vals));
+};
+
+async function slideSensibilidade(c) {
+  const sens = c.m.sensibilidade;
+  if (!sens?.tornado?.length) return;
+  const f = sens.extremos?.faixaM1;
+  const titulo = f
+    ? `O impacto acumulado fica entre ${dinheiroTornado(sens, f.minimo)} e ${dinheiroTornado(sens, f.maximo)} nos cenários-limite; pesa mais: ${abreviar(sens.tornado[0].rotulo, 60)}`
+    : `Sensibilidade do impacto acumulado: pesa mais ${abreviar(sens.tornado[0].rotulo, 60)}`;
+  const s = c.novo({ titulo: abreviar(titulo, 150), nota: c.m.notaFonte });
+  await c.imagem(s, tornadoDoResultado(sens, c.ficticio), { x: MARGEM, y: 2.0, w: LARGURA_UTIL, h: 3.9 });
+  c.texto(s, `${FRASE_SENSIBILIDADE} Linha tracejada: base (${dinheiroTornado(sens, sens.base.m1)}); faixa clara com contorno: cenários-limite; barra: faixa do impacto de cada parâmetro, do valor mínimo ao máximo. ${NOTA_EXITO} M2 (${anosTexto(sens.base.m2Exercicios)}) e M3 no Excel.`,
+    { x: MARGEM, y: 6.0, w: LARGURA_UTIL, h: 0.75, fontSize: 12, color: COR.inkSoft, valign: 'top' });
+}
+
+/**
+ * Slides "Pacotes" (etapa 7, #34): um por visão do pacote (ou da comparação) que a tela mostrou. Tabela do total e dos nós do primeiro nível,
+ * com o aviso de nó pequeno (23.4): o valor é mostrado e o aviso vem na nota do slide. Detalhe dos demais níveis no Excel.
+ */
+function slidesPacotes(c) {
+  const sel = c.m.pacotesSelecao;
+  if (!sel?.a) return;
+  const r = montarSelecao(c.m.res, c.m.estudo, sel);
+  if (r.erro) return;
+  const MAXN = 7;
+  const alvo = r.comparacao ?? r.a;
+  for (const vis of alvo.visoes) {
+    const raiz = vis.raiz;
+    const nos = [raiz, ...raiz.filhos.slice(0, MAXN)];
+    const cortou = raiz.filhos.length > MAXN;
+    const benef = vis.bloco === 'inativos'; // visão dos inativos: o custo médio é por beneficiário-mês (D3)
+    const chaveCusto = benef ? 'beneficiario' : 'servidor';
+    const th = (t, num) => celulaTab(t, { negrito: true, fundo: COR.accentSoft, num });
+    let titulo; let cabeca; let corpo; let colW;
+    if (r.comparacao) {
+      const cmp = r.comparacao;
+      titulo = `${nomeCurto(cmp.b.nome, 36)} custa ${mi(raiz.diferenca.total)} ${raiz.diferenca.total >= 0 ? 'a mais' : 'a menos'} que ${nomeCurto(cmp.a.nome, 36)} no horizonte`;
+      cabeca = ['Grupo', `Total: ${nomeCurto(cmp.a.nome, 14)}`, `Total: ${nomeCurto(cmp.b.nome, 14)}`, 'Diferença (B menos A)', `Custo médio por ${benef ? 'beneficiário' : 'servidor'}-mês (A / B)`].map((t, i) => th(t, i > 0));
+      corpo = nos.map((no, i) => [nomeCurto(nomeDoNo(no), 34), dinPac(no.a.pacote.total), dinPac(no.b.pacote.total), dinPac(no.diferenca.total), `${dinPac(no.a.custoMedio?.[chaveCusto])} / ${dinPac(no.b.custoMedio?.[chaveCusto])}`]
+        .map((t, j) => celulaTab(t, { num: j > 0, negrito: i === 0, fundo: i === 0 ? COR.accentTint : null })));
+      colW = [3.4, 2.2, 2.2, 2.2, 2.33];
+    } else {
+      titulo = `${nomeCurto(r.a.pacote.nome, 40)}: impacto acumulado de ${raiz.impacto.total < 0 ? '-' : ''}${mi(raiz.impacto.total)} sobre o cenário atual`;
+      cabeca = ['Grupo', 'Total no pacote', 'Impacto acumulado', 'Participação', 'Contribuição ao impacto', `Custo médio por ${benef ? 'beneficiário' : 'servidor'}-mês`].map((t, i) => th(t, i > 0));
+      corpo = nos.map((no, i) => [nomeCurto(nomeDoNo(no), 30), dinPac(no.pacote.total), dinPac(no.impacto.total), pctPac(no.participacao.total), pctPac(no.contribuicao.total), dinPac(no.custoMedio?.[chaveCusto]?.pacote.total)]
+        .map((t, j) => celulaTab(t, { num: j > 0, negrito: i === 0, fundo: i === 0 ? COR.accentTint : null })));
+      colW = [3.0, 2.15, 2.15, 1.5, 1.7, 1.83];
+    }
+    if (alvo.visoes.length > 1) titulo = `${vis.rotulo}: ${titulo}`;
+    const s = c.novo({ titulo: abreviar(titulo, 150), nota: c.m.notaFonte });
+    s.addTable([cabeca, ...corpo], { x: MARGEM, y: 2.0, w: LARGURA_UTIL, colW, rowH: 0.42, fontSize: 12, border: { type: 'solid', pt: 0.5, color: COR.borda } });
+    const notas = [];
+    const pequenos = nos.map((no) => ({ no, avisos: avisosDoNo(no, alvo.k, vis.bloco) })).filter((x) => x.avisos.length);
+    if (pequenos.length) notas.push(`Atenção: ${pequenos.slice(0, 3).map((x) => `${nomeCurto(nomeDoNo(x.no), 24)}, ${x.avisos[0].texto}`).join('; ')}${pequenos.length > 3 ? '; e outros nós no Excel' : ''}.`);
+    if (cortou) notas.push('Demais grupos e níveis no arquivo Excel, aba Pacotes.');
+    notas.push(`Participação e contribuição ao impacto são sobre o total do grupo de cima; custo médio é a soma do custo dividida pela soma de ${benef ? 'beneficiários' : 'servidores'}-mês (não é média de médias).`);
+    c.texto(s, notas.join(' '), { x: MARGEM, y: 6.0, w: LARGURA_UTIL, h: 0.7, fontSize: 12, color: COR.inkSoft, valign: 'top' });
+  }
 }
 
 async function slideImpacto(c, ctx) {
@@ -288,7 +438,7 @@ async function slideComparacao(c, ctx) {
   const comp = componentesAnuais(res, cen);
   const fim = res.exercicios.length - 1;
   const s = c.novo({
-    titulo: `Em ${res.exercicios[fim].ano}, ${nomeCurto(cen.nome)} custa ${mi(comp.tot[fim])}, dos quais ${mi(comp.vv[fim])} em vencimentos e vantagens`,
+    titulo: `Em ${res.exercicios[fim].ano}, ${nomeCurto(cen.nome)} custa ${mi(comp.tot[fim])}, dos quais ${mi(comp.vv[fim])} em vencimentos e vantagens${comp.ina ? ` e ${mi(comp.ina[fim])} em ${rotuloInativos(res) === 'inativos e pensionistas' ? 'inativos e pensionistas' : 'inativos gerados'}` : ''}`,
     nota: 'Componentes do custo por exercício. O estudo tem uma só carreira: não há comparação entre carreiras.',
   });
   await c.imagem(s, specComponentes(res, cen, comp, c.ficticio), { x: MARGEM, y: 2.2, w: LARGURA_UTIL, h: 4.4 });
@@ -326,6 +476,25 @@ async function slideEvolucao(c) {
   });
 }
 
+/** Itens do slide final sobre o que entra e o que fica fora do cálculo (S8), conforme os mecanismos ligados no estudo. */
+export function foraDoCalculo(estudo) {
+  const carr = estudo.carreiras ?? [];
+  const aposenta = carr.some((c) => c.movimentacao?.aposentadorias?.ativa);
+  const rpps = carr.some((c) => c.movimentacao?.aposentadorias?.ativa && c.movimentacao.aposentadorias.regime !== 'rgps');
+  const ingressa = carr.some((c) => c.movimentacao?.ingressos?.ativo);
+  const entra = [];
+  if (aposenta) entra.push(rpps ? `aposentados gerados pela regra de aposentadoria (provento, 13º e encargos, ${estudo.estudo?.inativos?.modo === 'a_parte' ? 'no bloco dos inativos, à parte' : 'somados ao total'})` : 'aposentadoria por regra (RGPS: o provento sai da conta do ente)');
+  if (ingressa) entra.push('ingressos projetados de novos servidores (plano e reposição das saídas)');
+  const fora = [];
+  const temBase = carr.some((c) => c.base_inativos);
+  if (temBase) entra.push(`base de inativos e pensionistas (${estudo.estudo?.inativos?.modo === 'a_parte' ? 'conta à parte, sem somar aos ativos' : 'somada ao total'}; sem extinção de benefícios se a taxa for 0%)`);
+  if (!aposenta && !temBase && !estudo.estudo?.inativos?.ativo) fora.push('servidores inativos');
+  if (!ingressa) fora.push('novos ingressos (a base é fechada, com taxa de saída opcional)');
+  fora.push('requisitos pessoa a pessoa (só a taxa de êxito os representa)');
+  const lista = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}` : xs[0]);
+  return [...(entra.length ? [`No cálculo, por premissa definida no estudo: ${lista(entra)}.`] : []), `Fora do cálculo: ${lista(fora)}.`];
+}
+
 function fonteELimites(c) {
   const nome = abreviar(c.m.estudo.estudo.nome, 60);
   const s = c.novo({
@@ -334,14 +503,20 @@ function fonteELimites(c) {
   });
   const itens = [
     'No cálculo: tabela salarial, progressão e promoção por trilhas, parcelas, revisão geral, 13º salário, 1/3 de férias e encargos patronais, conforme as premissas.',
-    'Fora do cálculo: servidores inativos, novos ingressos (a base é fechada, com taxa de saída opcional) e requisitos pessoa a pessoa (só a taxa de êxito os representa).',
+    ...foraDoCalculo(c.m.estudo),
     'Também fora nesta versão: estágio probatório, ganho depois do topo da carreira e primeiro interstício diferente.',
     `Fonte: ${nome}, simulador de carreiras; base de ${c.m.estudo.estudo.mes_posicao}; valores nominais, em R$.`,
+    ...(avisoAConferir(c.m.estudo) ? [avisoAConferir(c.m.estudo)] : []),
     FRASE_AVISO,
     `Impressão digital do estudo: ${c.m.impressao ?? '-'}. Premissas completas e memória de cálculo no arquivo Excel.`,
   ];
+  const pequenas = [
+    ...carreirasAbaixoDeK(c.m.estudo).slice(0, 3).map((x) => `Atenção, ${textoAvisoCarreira(c.m.estudo, x)}.`),
+    ...carreirasInativosPequenos(c.m.res, c.m.estudo).slice(0, 3).map((x) => `Atenção, ${textoAvisoInativos(c.m.estudo, x)}.`),
+  ];
+  itens.unshift(...pequenas);
   c.texto(s, itens.map((t, i) => ({ text: t, options: { bullet: { indent: 18 }, breakLine: i < itens.length - 1 } })), {
-    x: MARGEM, y: 2.2, w: LARGURA_UTIL, h: 4.4, fontSize: 18, color: COR.ink, valign: 'top', paraSpaceAfter: 6,
+    x: MARGEM, y: 2.2, w: LARGURA_UTIL, h: 4.4, fontSize: pequenas.length ? 14 : 18, color: COR.ink, valign: 'top', paraSpaceAfter: 6,
   });
 }
 
@@ -367,6 +542,10 @@ export async function gerarPptx(m, { logos, PptxGenJS }) {
   slideTabela(c, ctx);
   await slideCusto(c, ctx);
   await slideImpacto(c, ctx);
+  slideInativosAParte(c, ctx);
+  slideLrf(c, ctx);
+  await slideSensibilidade(c);
+  slidesPacotes(c);
   await slideComparacao(c, ctx);
   await slideEvolucao(c);
   fonteELimites(c);

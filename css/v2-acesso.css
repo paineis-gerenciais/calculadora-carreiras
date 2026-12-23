@@ -1,0 +1,23 @@
+/* Acesso (#37): tela de entrada, "sem acesso" e Histórico. Só tokens de tokens.css. Sem estilo embutido (CSP style-src 'self'). */
+body.sem-sessao .corpo, body.sem-sessao #nav-cel, body.sem-sessao #faixa-tipo, body.sem-sessao .pular { display: none; }
+body:not(.sem-sessao) #acesso { display: none; }
+.acesso { display: flex; justify-content: center; padding: var(--space-5) var(--space-3); }
+.acesso-cartao { width: 100%; max-width: 440px; }
+.acesso-cartao h1 { margin-top: 0; }
+.acesso-form .campo { margin-bottom: var(--space-3); }
+.acesso input[type="email"], .acesso input[type="password"] {
+  font: 400 var(--text-body-size) / var(--text-body-line) var(--font-base); color: var(--ink); background: var(--surface);
+  border: var(--border-width) solid var(--border-strong); border-radius: var(--radius-md); padding: var(--space-2); min-height: var(--size-touch); width: 100%;
+}
+.acesso-aviso { margin-top: var(--space-3); }
+.acesso-aviso .faixa { margin: 0; }
+.menu-usuario { margin: var(--space-2) var(--space-3) 0; font-size: var(--text-small-size); color: var(--sidebar-note); overflow-wrap: anywhere; }
+.aviso-migracao { margin: 0 0 var(--space-3); }
+.aviso-migracao code { overflow-wrap: anywhere; }
+.historico table { width: 100%; }
+.sessao { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.sessao-nome { margin: 0; color: var(--ink-soft); overflow-wrap: anywhere; }
+.faixa-consulta { margin: 0 0 var(--space-3); }
+.faixa-consulta .faixa { margin: 0; }
+/* Celular: o Sair fica na página "Mais"; no cabeçalho ele empurrava o resultado do Painel para baixo da barra inferior. */
+@media (max-width: 859px) { #sessao { display: none; } }

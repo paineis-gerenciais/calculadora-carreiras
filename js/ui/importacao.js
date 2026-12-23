@@ -1,8 +1,12 @@
 // Leitura da planilha da base (CSV e XLSX) e preparo das linhas para gravar. Sem DOM: testável em Node.
 // Barreiras antes de abrir o arquivo (parecer de segurança, MS-2): tamanho máximo, UTF-8 estrito, número de linhas,
 // colunas e tamanho de célula; no XLSX, leitura do diretório central do ZIP sem descompactar.
-import { COLUNAS_BASE_JSON, COLUNAS_PLANILHA, LIMITES } from '../motor/constantes.js';
+import { COLUNAS_BASE_JSON, COLUNAS_PLANILHA, LIMITES, PREFIXO_PRIMEIRO_CICLO } from '../motor/constantes.js';
 import { lerCSV } from '../motor/base.js';
+
+export const PREFIXO_MESES_CUMPRIDOS = 'meses_cumpridos_';
+/** Alguma das trilhas do cenário divide o eixo com outra: a base passa a trazer `meses_cumpridos_<id>` por trilha (seção 8.1). */
+export const temTrilhasNoMesmoEixo = (regras) => [1, 2].some((e) => regras.trilhas.filter((t) => t.eixo === e).length > 1);
 
 export const LIMITE_ARQUIVO_BASE = 2 * 1024 * 1024;
 export const LIMITE_CELULA = 64;
@@ -157,9 +161,99 @@ export async function lerArquivoBase(arquivo, { lerAba = null } = {}) {
 
 const textoCentavos = (c) => (c > 0 ? `${Math.floor(c / 100)}.${String(c % 100).padStart(2, '0')}` : null);
 
-/** Linhas normalizadas de `validarBase`/`agruparBase` -> linhas do JSON v1 (colunas de COLUNAS_BASE_JSON). */
-export function linhasParaJson(linhas) {
-  return linhas.map((l) => [l.codigo, null, l.p1, l.p2, l.c1, l.c2, l.q, l.tempo, l.titulacao, textoCentavos(l.fixaCent)]);
+/**
+ * Linhas normalizadas de `validarBase`/`agruparBase` -> linhas do JSON (colunas de COLUNAS_BASE_JSON). A carga horária (#14) vai
+ * na coluna `carga_horaria` (nula se a carreira não tem cargas). As colunas dos mecanismos da etapa 2 vão por `baseParaJson`.
+ */
+export function linhasParaJson(linhas, extras = []) {
+  // Linha com cargo e posição em branco (`cargoPos`, seção 23.5): a posição vem do cargo, então a base grava as posições em branco; gravadas
+  // preenchidas, a base reaberta tratava a linha como "cargo e posição informados" (outro aviso e outra conta).
+  return linhas.map((l) => [l.codigo, l.carga ?? null, l.cargoPos ? null : l.p1, l.cargoPos ? null : l.p2, l.c1, l.c2, l.q, l.tempo, l.titulacao, textoCentavos(l.fixaCent), ...extras.map((x) => x.valor(l))]);
+}
+
+/**
+ * Colunas extras da base de uma carreira, pelos mecanismos do cenário atual (estágio, ganho depois do topo, primeiro
+ * interstício): `[{ coluna, valor(linhaNormalizada) }]`. Sem mecanismo, lista vazia: a base fica com as 10 colunas da v1.
+ */
+export function extrasDaBase(carreira) {
+  const atual = carreira.cenarios.find((c) => c.papel === 'atual');
+  const r = atual.regras;
+  const saida = [];
+  if (r.estagio) saida.push({ coluna: 'meses_estagio_cumpridos', valor: (l) => l.ce ?? null });
+  if (r.trilhas.some((t) => t.apos_topo)) {
+    saida.push({ coluna: 'ganhos_topo_recebidos', valor: (l) => l.k0 ?? null }, { coluna: 'meses_topo_cumpridos', valor: (l) => l.g0 ?? null });
+  }
+  // Etapa 3 (regras-calculo-v2, seções 8.1, 9.1, 10.1 e 23.4). Linha normalizada de `validarBase`: com uma trilha no eixo os meses
+  // ficam em c1/c2 (colunas meses_cumpridos_eixoN); com mais de uma, `ct` (id -> meses, só maiores que 0) e `pcs` (id -> primeiro
+  // período verdadeiro) e uma coluna `meses_cumpridos_<id>` por trilha. `av` = avaliações acumuladas; `vpniCent` = VPNI em centavos.
+  const multi = (t) => r.trilhas.filter((x) => x.eixo === t.eixo).length > 1;
+  for (const t of r.trilhas) if (multi(t)) saida.push({ coluna: PREFIXO_MESES_CUMPRIDOS + t.id, valor: (l) => (l.ct && Object.hasOwn(l.ct, t.id) ? l.ct[t.id] : 0) });
+  if (r.parcelas.some((x) => x.tipo === 'faixas_avaliacoes')) saida.push({ coluna: 'avaliacoes_acumuladas', valor: (l) => l.av ?? null });
+  if (r.vpni) saida.push({ coluna: 'valor_vpni', valor: (l) => textoCentavos(l.vpniCent ?? 0) });
+  // Etapa 4 (seções 14.2 e 16.2): `tempo_cargo_meses` quando alguma proposta tem saltos por tempo; `cargo` quando o cenário atual tem cargos.
+  // Campos `cargo` e `tcm` da linha normalizada de `validarBase` (seção 23.5, contrato).
+  if (usaSaltos(carreira)) saida.push({ coluna: 'tempo_cargo_meses', valor: (l) => l.tcm ?? null });
+  if (r.cargos?.length) saida.push({ coluna: 'cargo', valor: (l) => l.cargo ?? null });
+  // Etapa 6 (regras de população, seções 3 e 4.1). Campos `coorte` e `mesesAteAp` da linha normalizada de `validarBase` (contrato do motor).
+  if (usaCoortes(carreira)) saida.push({ coluna: 'coorte', valor: (l) => l.coorte ?? null });
+  if (usaAposentadoria(carreira)) saida.push({ coluna: 'meses_ate_aposentadoria', valor: (l) => l.mesesAteAp ?? null });
+  for (const t of r.trilhas) {
+    if (typeof t.primeiro_intersticio_meses === 'number') {
+      saida.push({ coluna: PREFIXO_PRIMEIRO_CICLO + t.id, valor: (l) => ((multi(t) ? (l.pcs && Object.hasOwn(l.pcs, t.id) ? l.pcs[t.id] : undefined) : (t.eixo === 1 ? l.pc1 : l.pc2)) === true ? 'sim' : 'não') });
+    }
+  }
+  return saida;
+}
+
+/** Alguma proposta da carreira tem saltos por tempo no enquadramento (#28)? */
+export const usaSaltos = (carreira) => carreira.cenarios.some((c) => c.papel === 'proposta' && c.enquadramento?.saltos);
+
+/** A carreira tem coortes cadastradas (#22)? */
+export const usaCoortes = (carreira) => (carreira.movimentacao?.coortes ?? []).length > 0;
+/** A carreira liga a aposentadoria por regra (#16)? */
+export const usaAposentadoria = (carreira) => Boolean(carreira.movimentacao?.aposentadorias);
+/** Alguma coisa de "Quem entra e quem sai" está cadastrada? */
+export const usaMovimentacao = (carreira) => usaCoortes(carreira) || usaAposentadoria(carreira) || Boolean(carreira.movimentacao?.ingressos);
+
+/** De qual mecanismo vem cada coluna extra da base (para o aviso de coluna faltante). */
+const MECANISMO_DA_COLUNA = (coluna) => (coluna === 'meses_estagio_cumpridos' ? 'estágio probatório'
+  : coluna.startsWith(PREFIXO_PRIMEIRO_CICLO) ? 'primeiro interstício'
+    : coluna.startsWith(PREFIXO_MESES_CUMPRIDOS) ? 'várias trilhas no mesmo eixo'
+      : coluna === 'avaliacoes_acumuladas' ? 'adicional por faixas de avaliações'
+        : coluna === 'valor_vpni' ? 'VPNI'
+          : coluna === 'tempo_cargo_meses' ? 'saltos por tempo no enquadramento'
+            : coluna === 'cargo' ? 'posição de ingresso por cargo'
+              : coluna === 'coorte' ? 'coortes por data de ingresso'
+                : coluna === 'meses_ate_aposentadoria' ? 'aposentadoria por regra' : 'ganho depois do topo');
+
+/**
+ * Colunas que os mecanismos ligados no cenário atual pedem e a base GRAVADA da carreira não tem (M2 do parecer de QA): ligar
+ * um mecanismo depois de importar a base deixa a base sem a coluna. Base vazia não conta (nada a reimportar).
+ * Devolve `[{ coluna, mecanismo }]`.
+ */
+export function colunasFaltantesDaBase(carreira) {
+  if (!carreira.base?.linhas?.length) return [];
+  const tem = new Set(carreira.base.colunas ?? []);
+  return extrasDaBase(carreira).filter((x) => !tem.has(x.coluna)).map((x) => ({ coluna: x.coluna, mecanismo: MECANISMO_DA_COLUNA(x.coluna) }));
+}
+
+/** Texto do aviso de colunas faltantes (Carreiras e Base) ou `null`. */
+export function textoColunasFaltantes(carreira) {
+  const f = colunasFaltantesDaBase(carreira);
+  if (!f.length) return null;
+  const mecs = [...new Set(f.map((x) => x.mecanismo))];
+  // Os saltos aceitam o tempo de serviço no lugar do tempo no cargo (seção 23.5): a falta de tempo_cargo_meses não zera o mecanismo.
+  const efeito = (x) => (x.coluna === 'tempo_cargo_meses' ? 'os saltos usam o tempo de serviço (tempo_servico_meses) e o cálculo avisa que a lei fala em tempo no cargo' : x.coluna === 'meses_ate_aposentadoria' ? 'ninguém se aposenta no horizonte, porque a coluna meses_ate_aposentadoria (contagem de meses calculada pelo RH, sem datas) é o que diz quando cada grupo se aposenta' : 'o cálculo usa o valor padrão dessa coluna para todos os grupos');
+  const efeitos = [...new Set(f.map(efeito))];
+  return `A base gravada de "${carreira.nome}" não tem ${f.length === 1 ? 'a coluna' : 'as colunas'} ${f.map((x) => x.coluna).join(', ')}, `
+    + `que ${mecs.length === 1 ? 'o mecanismo' : 'os mecanismos'} ${mecs.join(' e ')} ${mecs.length === 1 ? 'usa' : 'usam'}. `
+    + `Até reimportar, ${efeitos.join('; ')}. `
+    + 'O que fazer: na tela Base, baixe o modelo atualizado, preencha as colunas novas e importe a planilha de novo.';
+}
+
+/** { colunas, linhas } da base para gravar: as 10 colunas da v1 mais as extras dos mecanismos ligados na carreira. */
+export function baseParaJson(linhas, extras = []) {
+  return { colunas: [...COLUNAS_BASE_JSON, ...extras.map((x) => x.coluna)], linhas: linhasParaJson(linhas, extras) };
 }
 
 export const COLUNAS_JSON = COLUNAS_BASE_JSON.slice();
@@ -185,6 +279,6 @@ export function relatorioCsv(erros, avisos = []) {
 }
 
 /** Modelo vazio da planilha: só o cabeçalho (as orientações ficam na tela). */
-export function modeloCsv() {
-  return `﻿${COLUNAS_PLANILHA.join(';')}\r\n`;
+export function modeloCsv(extras = []) {
+  return `﻿${[...COLUNAS_PLANILHA, ...extras.map((x) => (typeof x === 'string' ? x : x.coluna))].join(';')}\r\n`;
 }

@@ -61,3 +61,15 @@ export function escolherAmbiente(localizacao) {
   if (ehHostLocal(localizacao.hostname)) return { tipo: 'bloqueado' };
   return { tipo: 'producao' };
 }
+
+/**
+ * { host, porta } do emulador de Autenticação. Só existe junto com o emulador do Firestore (?emulador=...), na máquina
+ * local. `?emulador_auth=host:porta` troca o padrão 127.0.0.1:9099. null fora disso.
+ */
+export function parametroEmuladorAuth(localizacao) {
+  if (!parametroEmulador(localizacao)) return null;
+  const bruto = new URLSearchParams(localizacao.search).get('emulador_auth');
+  if (!bruto) return { host: '127.0.0.1', porta: 9099 };
+  const m = /^(localhost|127\.0\.0\.1):(\d{2,5})$/.exec(bruto);
+  return m ? { host: m[1], porta: Number(m[2]) } : { host: '127.0.0.1', porta: 9099 };
+}

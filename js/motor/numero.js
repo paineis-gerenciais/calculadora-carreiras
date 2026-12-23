@@ -98,8 +98,8 @@ export function fatorPermanencia(saidaMicro) {
  * da potência exata (sem acumular erro). Sem saída (r = 1), devolve escala 1 e R[t] = 1.
  * Retorna { escala: BigInt, R: BigInt[] }.
  */
-export function potenciasPermanencia(rn, n, casas = CASAS_FATOR) {
-  if (rn === E12) return { escala: 1n, R: [0n, ...new Array(n).fill(1n)] };
+export function potenciasPermanencia(rn, n, casas = CASAS_FATOR, forcar = false) {
+  if (rn === E12 && !forcar) return { escala: 1n, R: [0n, ...new Array(n).fill(1n)] };
   const escala = pot10(casas);
   const R = [0n];
   let num = 1n; // rn^(t-1)

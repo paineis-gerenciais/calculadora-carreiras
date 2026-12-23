@@ -4,7 +4,8 @@ Este arquivo reúne os avisos de licença das dependências que o bundle embute 
 (parecer de segurança do projeto, A13). As versões são as resolvidas a partir dos intervalos declarados
 no registro npm em 23/10/2026. Não é parecer jurídico.
 
-Nota: firebase-firestore.js: o import do gstatic foi trocado por "./firebase-app.js" (única alteração).
+Nota: firebase-firestore.js e firebase-auth.js: o import do gstatic foi trocado por "./firebase-app.js" (única alteração em cada um).
+Nota: firebase-auth.js: o app usa só initializeAuth com browserSessionPersistence e sem resolvedor de popup; o bundle também traz carregadores de script de apis.google.com e do reCAPTCHA, bloqueados pela CSP (ADR 0002, 3.6).
 Nota: @grpc/grpc-js, dependência do pacote npm, não está no bundle de navegador (parecer A14).
 
 ==============================================================================
@@ -16,6 +17,12 @@ integridade do tarball (registro, conferida): sha512-L2mYqVV2ilnek+W4JG7yasA97Ts
 ==============================================================================
 @firebase/firestore@4.18.0   licença declarada: Apache-2.0
 integridade do tarball (registro, conferida): sha512-28aKMUeM+L4fuxx5hurvQK31KLh/KRutaP1544avVWuR4mNTAC0FQoHg8gbkN5NoJj3yN9/ZFGSFSVPR8/x/BQ==
+==============================================================================
+(o pacote npm não traz arquivo de licença; vale a licença declarada acima. Para os pacotes @firebase/*, o texto da Apache-2.0 está no arquivo LICENSE desta pasta.)
+
+==============================================================================
+@firebase/auth@1.13.7   licença declarada: Apache-2.0
+integridade do tarball (registro, conferida): sha512-00wn8cMrh1ZyEPF6RO5G081Xq1b57FN0QxChiAda0hy/D3Q5TrMk30qhWszRWCgXPRipw6yM6qtqUew3u3qEjA==
 ==============================================================================
 (o pacote npm não traz arquivo de licença; vale a licença declarada acima. Para os pacotes @firebase/*, o texto da Apache-2.0 está no arquivo LICENSE desta pasta.)
 
