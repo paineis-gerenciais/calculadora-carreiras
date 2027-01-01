@@ -25,7 +25,7 @@ import { COORTE_UNICA } from "./movimentacao.js";
 import { numerador13, plano13 } from "./inativos.js";
 import { linhasNormalizadasInativos } from "./base-inativos.js";
 import { verificarLrf } from "./lrf.js";
-import { atrasoCentesimos, atrasoEhDecimal, atrasoInteiro, atrasoTexto, moedasDaCarreira, subLinhasDe } from "./atraso.js";
+import { atrasoCentesimos, atrasoEhDecimal, atrasoInteiro, atrasoTexto, moedasDaCarreira, rotulosDeMoedas, subLinhasDe } from "./atraso.js";
 import { compilarPop, coorteDoMes, fatores, fatoresSem, fluxoPopulacao, regraAposentadoria } from "./populacao.js";
 
 const MAXS = Number.MAX_SAFE_INTEGER;
@@ -266,7 +266,7 @@ function compilarCenario(ctx, carr, json, ordem) {
     const ref = indiceMes(v.referencia_valores);
     return {
       inicio: indiceMes(v.inicio_vigencia), ref, s: ctx.rev.filter((r) => r.idx <= ref).length, json: v,
-      tabelas: new Map(tabelasDaVersao(v).map((x) => [x.carga, x.json])), bases: new Map(),
+      tabelas: new Map(tabelasDaVersao(v).map((x) => [x.carga, x.json])),
     };
   });
   cen.enqJson = proposta ? json.enquadramento : null;
@@ -275,19 +275,25 @@ function compilarCenario(ctx, carr, json, ordem) {
   return cen;
 }
 
-/** Tabela (lista plana de centavos BigInt) da versão `v`, na carga da vista, com as revisões gerais até a de índice `e - 1`. */
+/**
+ * Tabela (lista plana de centavos BigInt) da versão `v`, na carga da vista, com as revisões gerais até a de índice `e - 1`.
+ * Só a tabela pedida fica guardada: as intermediárias da cadeia de revisões são descartadas (M2, #496: com 20 versões e 30
+ * revisões, guardá-las multiplicava a memória por 5). Quem precisa de cada elo (memória de cálculo) pede um a um, em ordem.
+ */
 function tabelaDaVersao(ctx, cen, vista, v, e) {
   const ver = cen.versoes[v];
   const chave = v * 256 + e;
   let tb = vista.cache.get(chave);
   if (tb) return tb;
-  if (e <= ver.s) {
-    tb = ver.bases.get(vista.carga);
-    if (!tb) {
-      tb = tabelaBase(ver.tabelas.get(vista.carga), [{ rotulos: cen.rot1 }, { rotulos: cen.rot2 }], `${cen.caminho}.regras.versoes`);
-      ver.bases.set(vista.carga, tb);
-    }
-  } else tb = aplicarRevisao(tabelaDaVersao(ctx, cen, vista, v, e - 1), ctx.rev[e - 1].micro);
+  // parte da tabela guardada mais próxima abaixo de `e`; sem nenhuma, da tabela da versão
+  let x = e - 1;
+  while (x >= ver.s && !vista.cache.has(v * 256 + x)) x--;
+  if (x >= ver.s) tb = vista.cache.get(v * 256 + x);
+  else {
+    tb = tabelaBase(ver.tabelas.get(vista.carga), [{ rotulos: cen.rot1 }, { rotulos: cen.rot2 }], `${cen.caminho}.regras.versoes`);
+    x = ver.s;
+  }
+  for (; x < e; x++) tb = aplicarRevisao(tb, ctx.rev[x].micro);
   vista.cache.set(chave, tb);
   return tb;
 }
@@ -314,6 +320,31 @@ function montarTabelas(ctx, cen, tIni, tFim) {
       vista.tabE[t] = e;
     }
   }
+}
+
+/**
+ * Tabelas mensais de uma carreira, montadas só quando ela vai ser calculada (M2, #496): `compilar` não as monta, para a memória
+ * não somar as tabelas de todas as carreiras. Quem usa `vista.tabs` chama esta função antes.
+ */
+function montarCarreira(ctx, carr) {
+  montarTabelas(ctx, carr.atual, 1, ctx.n);
+  for (const p of carr.propostas) if (!p.fora) montarTabelas(ctx, p, p.vigT, ctx.n);
+}
+
+/** Solta as tabelas e os caches de uma carreira já calculada (M2, #496). Só caches: nada do resultado depende deles. */
+function liberarCarreira(ctx, carr) {
+  for (const cen of carr.cenarios) {
+    for (const vista of cen.vistas.values()) {
+      vista.tabs = vista.tabV = vista.tabE = null;
+      vista.cache.clear();
+    }
+    cen.pctCache.clear();
+    cen.ade?.cache.clear();
+    if (cen.topo !== null) cen.topo.cache = new WeakMap();
+  }
+  ctx.fixaCache.clear();
+  ctx.ddCache.clear();
+  ctx.pesosCache?.clear();
 }
 
 function compilarEnquadramento(ctx, atual, prop) {
@@ -403,6 +434,7 @@ function compilar(doc, nMeses) {
   }
   ctx.fixaCache = new Map();
   ctx.incCache = new Map();
+  ctx.ddCache = new Map();
   // carreiras e cenários
   ctx.carreiras = doc.carreiras.map((c, a) => {
     const temCargas = Array.isArray(c.cargas_horarias) && c.cargas_horarias.length > 0;
@@ -438,14 +470,12 @@ function compilar(doc, nMeses) {
       cen.vpSerie = cen.vp !== null && !carr.vpEstado; // sem estado: a VPNI é uma série só (como a parcela fixa), só corrigida pela revisão geral
     }
     compilarSuspensoes(ctx, carr);
-    montarTabelas(ctx, carr.atual, 1, n);
     for (const p of carr.propostas) {
       if (p.vigT > n) {
         // só ocorre na evolução individual com horizonte curto: a proposta ainda não vigora
         p.fora = true;
         continue;
       }
-      montarTabelas(ctx, p, p.vigT, n);
       compilarEnquadramento(ctx, carr.atual, p);
       herdarIncorporacoes(carr.atual, p);
     }
@@ -510,12 +540,23 @@ function destino(cen, tabela, s, tr) {
   return -2 - ((n1 - 1) * n2 + j2);
 }
 
-/** Estados demais na linha (só com ganho depois do topo, regras v2, seção 2.1): `processarLinha` completa a mensagem com a linha. */
+/**
+ * Estados demais na linha (só com ganho depois do topo, VPNI ou cota; regras v2, seção 2.1): `processarLinha` completa a mensagem com a linha.
+ * O teto é do acúmulo, ou seja, dos estados além de um por posição (ganhos e meses no topo, valores de VPNI, candidatos à cota). As posições
+ * em si já são limitadas pela tabela (até 60 × 60) e não contam (#496, B4).
+ */
 let limiteEstados = LIMITES.estadosLinha; // `opcoes.limiteEstados` troca o limite durante um cálculo (só testes)
 function conferirEstados(st, cen) {
-  if (st.tags === null && st.massa.size > limiteEstados) {
+  if (st.tags !== null || st.massa.size <= limiteEstados) return; // caminho comum: nem precisa separar as posições
+  const posicoes = new Set();
+  for (const chave of st.massa.keys()) {
+    const base = cen.B === 0 ? chave : chave % cen.B;
+    posicoes.add(cen.topo === null ? base : base % cen.topo.S);
+  }
+  const acumulo = st.massa.size - posicoes.size;
+  if (acumulo > limiteEstados) {
     const e = new ErroMotor({ codigo: "ESTADOS_DEMAIS", mensagem: "", caminho: "" });
-    e.estados = st.massa.size;
+    e.estados = acumulo;
     throw e;
   }
 }
@@ -796,10 +837,16 @@ function enquadrar(st, atual, prop, t, avisos, tabA, tabP, rastro = null, vpt = 
   }
 }
 
+/** Denominadores de um trecho. Poucos valores de `D` se repetem em milhares de percursos: o objeto é um por valor (memória, #496). */
 function criarDD(ctx, D) {
-  const SD = ctx.escala * D;
-  const SD8 = SD * E8;
-  return { D, SD, SD2: SD << 1n, SD8, SD82: SD8 << 1n };
+  let dd = ctx.ddCache.get(D);
+  if (dd === undefined) {
+    const SD = ctx.escala * D;
+    const SD8 = SD * E8;
+    dd = { D, SD, SD2: SD << 1n, SD8, SD82: SD8 << 1n };
+    ctx.ddCache.set(D, dd);
+  }
+  return dd;
 }
 
 /** Fração (em 10^8) do ganho do enquadramento que ainda não foi paga no mês `t` do cenário (0 sem parcelamento ou depois do último item). */
@@ -1231,6 +1278,7 @@ function movimentoDoMes(st, cen, tab, t, avisos, obs, run, vpt, H) {
 }
 
 /** Estado do cálculo das cotas durante um cálculo (como `limiteEstados`): `ctx`, as frações já decididas e, na medição, onde o percurso para. */
+// `f`: frações por cenário e mês; a chave leva o caminho da carreira, porque a ordem do cenário se repete entre carreiras.
 let cotaAtiva = null;
 class ParadaCota extends Error {}
 
@@ -1259,7 +1307,7 @@ function janelaCota(st, cen, tabela, t) {
     med.saida = { D: st.D, ag1, todos };
     throw new ParadaCota();
   }
-  const fs = cotaAtiva.f.get(`${cen.ordem}|${t}`);
+  const fs = cotaAtiva.f.get(`${cen.caminho}|${t}`);
   if (!fs) return;
   const lcm = [...fs.values()].reduce((a, [, fd]) => (a / mdc(a, fd)) * fd, 1n);
   const nova = new Map();
@@ -1832,7 +1880,8 @@ function linhaCenario(ctx, cen, linha, run, tIni, b, rastro = null, herdadas = n
     const FER = semFerias ? 0n : tercoFerias(cfg, k, RB, rd, dl);
     if (semFerias && dl) dl.d = 0;
     const dF = dl ? dl.d : 0;
-    const ENC = encargos(cfg, VEN + PAR, D13, FER, rd, dl);
+    const partesEnc = rastro ? [] : null;
+    const ENC = encargos(cfg, VEN + PAR, D13, FER, rd, dl, partesEnc);
     const TOT = VEN + PAR + D13 + FER + ENC;
     const nv = Number(VEN);
     const nt = Number(TOT);
@@ -1851,7 +1900,14 @@ function linhaCenario(ctx, cen, linha, run, tIni, b, rastro = null, herdadas = n
       b.df[t] = dF;
       b.de[t] = dl.d;
     }
-    if (rastro) rastro.fimMes([VEN, PAR, D13, FER, ENC, TOT], dl ? [dV, dP, dD, dF, dl.d] : null);
+    // insumos do mês para a aba M6 (especificação da memória, 8.2): só cópia de variáveis já calculadas, em todos os meses do rastreio
+    if (rastro) {
+      rastro.fimMes([VEN, PAR, D13, FER, ENC, TOT], dl ? [dV, dP, dD, dF, dl.d] : null, {
+        q: [QR, escala], E: [N, dd.D * 100n], pct: rat !== null ? [rat.pn[t], rat.pd[t]] : [BigInt(PC), E8], fixa: fx === null ? 0n : fx[t],
+        RB, k, f: cfg.fer.ativo && !semFerias ? [cfg.fer.fn[k], cfg.fer.fd[k]] : [0n, 1n],
+        par: [PAR1, PAR2, PAR3, PARI], enc: partesEnc,
+      });
+    }
   }
   return incs;
 }
@@ -2018,7 +2074,7 @@ function calcularCotas(ctx, carr, itens) {
           });
         }
       }
-      cotaAtiva.f.set(`${cen.ordem}|${t}`, fs);
+      cotaAtiva.f.set(`${cen.caminho}|${t}`, fs);
     }
   }
   return log;
@@ -2241,7 +2297,7 @@ function executarLinha(ctx, carr, st, linha, ini, chave, rastro, idx) {
       if (e instanceof ErroMotor && e.erros[0].codigo === "ESTADOS_DEMAIS" && e.estados !== undefined) {
         throw new ErroMotor({
           codigo: "ESTADOS_DEMAIS",
-          mensagem: `Estados demais na linha ${linha.codigo} (${e.estados}); reduza o ganho depois do topo ou os tipos de aumento que absorvem a VPNI (o limite é de ${limiteEstados} estados por linha).`,
+          mensagem: `Estados demais na linha ${linha.codigo} (${e.estados}); reduza o ganho depois do topo ou os tipos de aumento que absorvem a VPNI (o limite é de ${limiteEstados} estados acumulados por linha).`,
           caminho: "",
         });
       }
@@ -2443,6 +2499,7 @@ export function detalharInativoLinha(estudo, carreiraId, linha, meses = null) {
     if (conjunto.has(undefined)) throw erroAlvo("Mês fora do horizonte do estudo.");
   }
   const detalhe = { linha, meses: conjunto, saida: carr.cenarios.map(() => []) };
+  montarCarreira(ctx, carr);
   calcularInativosBase(ctx, carr, carr.cenarios.map(() => false), ctx.exercicios.length, detalhe);
   return { carreiraId, linha, codigo: carr.inatBase[linha].codigo, cenarios: carr.cenarios.map((c, i) => ({ id: c.id, papel: c.papel, meses: detalhe.saida[i] })) };
 }
@@ -2843,6 +2900,7 @@ function calcularCompilado2(estudo, ctx, opcoes, aoProgresso) {
     });
     const st = novoEstadoCarreira(ctx, carr, comDelta);
     // etapa 6: fluxo de pessoas (aposentadorias e ingressos) e rateio das cotas
+    montarCarreira(ctx, carr);
     prepararCarreira(ctx, carr, st);
     const fluxo = st.popInfo.fluxo;
     const cotasLog = st.popInfo.cotasLog;
@@ -3031,6 +3089,7 @@ function calcularCompilado2(estudo, ctx, opcoes, aoProgresso) {
       return r;
     });
     resCarreiras.push({ id: carr.id, nome: carr.nome, cenarios: cenRes });
+    liberarCarreira(ctx, carr);
   }
   const avisos = [...avisosMap.values()]
     .sort((x, y) => x.ordem[0] - y.ordem[0] || x.ordem[1] - y.ordem[1] || x.ordem[2] - y.ordem[2] || (x.ordem[3] < y.ordem[3] ? -1 : 1))
@@ -3177,16 +3236,22 @@ export function rastrearLinhas(estudo, alvos, opcoes = {}) {
   const tetoReal = Number.isSafeInteger(opc.tetoNosReal) ? opc.tetoNosReal : tetoNos; // `tetoNosReal`: só testes (a contagem rígida abaixo da estimativa)
   const rastro = criarRastreador({ ctx, guardar: true, teto: tetoReal });
   const estados = new Map();
-  for (const { carr, linha, conjunto } of lista) {
+  const ultimoAlvo = new Map(lista.map((x, i) => [x.carr, i])); // depois dele a carreira não volta: as tabelas são soltas (M2)
+  for (const [i, { carr, linha, conjunto }] of lista.entries()) {
     let st = estados.get(carr.ordem);
     if (!st) {
       st = novoEstadoCarreira(ctx, carr, true); // o rastreio sempre leva o δ de cada mês
       estados.set(carr.ordem, st);
       cotaAtiva = { ctx, f: cotaAtiva?.f ?? new Map(), medir: null };
+      montarCarreira(ctx, carr);
       prepararCarreira(ctx, carr, st);
     }
     rastro.definirMeses(conjunto);
     processarLinha(ctx, carr, st, carr.json.base.linhas[linha], linha, rastro);
+    if (ultimoAlvo.get(carr) === i) {
+      estados.delete(carr.ordem);
+      liberarCarreira(ctx, carr);
+    }
   }
   cotaAtiva = null;
   return rastro.memoria();
@@ -3235,6 +3300,7 @@ export function evolucaoIndividual(estudo, carreiraId, cenarioId, entrada, nMese
   if (!carr || !cenAlvo) {
     throw new ErroMotor({ codigo: "CAMPO_AUSENTE", mensagem: "Carreira ou cenário não encontrado no estudo.", caminho: "" });
   }
+  montarCarreira(ctx, carr);
   const atual = carr.atual;
   const pos = entrada && entrada.posicao ? entrada.posicao : {};
   const i0 = typeof pos.eixo1 === "string" ? atual.idx1.get(pos.eixo1) : undefined;
@@ -3299,7 +3365,7 @@ export function evolucaoIndividual(estudo, carreiraId, cenarioId, entrada, nMese
     const r = comAtrasoDaMascara(carr, mascara, () => trajetoriaIndividual(ctx, carr, atual, proposta, ini, H, carga, nMeses));
     return { sub, mascara, ...r };
   });
-  return combinarTrajetorias(ctx, carr, trajs, relevantes, nMeses);
+  return combinarTrajetorias(ctx, carr, trajs, relevantes, nMeses, (proposta ? [atual, proposta] : [atual]).map((c) => c.id));
 }
 
 /** Uma trajetória (um grupo de atraso) da evolução individual; guarda as frações exatas para a média ponderada. */
@@ -3354,7 +3420,7 @@ function trajetoriaIndividual(ctx, carr, atual, proposta, ini, H, carga, nMeses)
 }
 
 /** Média ponderada exata das trajetórias (22.1.1): soma `num × NN / DD` num denominador comum e arredonda uma vez por mês. */
-function combinarTrajetorias(ctx, carr, trajs, relevantes, nMeses) {
+function combinarTrajetorias(ctx, carr, trajs, relevantes, nMeses, idsCenarios) {
   const den = BigInt(trajs[0].sub.den);
   const p0 = trajs[0].saida;
   const valorEsperado = [];
@@ -3382,16 +3448,17 @@ function combinarTrajetorias(ctx, carr, trajs, relevantes, nMeses) {
     posicaoProvavel.push(rotulosDe(cen, melhor));
   }
   const media = { valorEsperado, posicaoProvavel, distribuicao };
+  const moedas = relevantes.map((i) => carr.moedas[i]);
+  const rotulos = rotulosDeMoedas(moedas, idsCenarios); // mesma trilha com atraso diferente no atual e na proposta: um nome por cenário (D6)
   return {
     meses: p0.meses, valorEsperado, posicaoProvavel, distribuicao, eventos: p0.eventos,
     atrasoDecimal: {
-      moedas: relevantes.map((i) => {
-        const x = carr.moedas[i];
-        return { trilha: x.trilha, mu: x.mu, a: x.a, f: x.f, texto: `μ = ${atrasoTexto(x.mu)}: ${100 - x.f}% com ${x.a} e ${x.f}% com ${x.a + 1} meses` };
+      moedas: moedas.map((x, b) => {
+        return { trilha: x.trilha, rotulo: rotulos[b], mu: x.mu, a: x.a, f: x.f, texto: `μ = ${atrasoTexto(x.mu)}: ${100 - x.f}% com ${x.a} e ${x.f}% com ${x.a + 1} meses` };
       }),
       trajetorias: trajs.map((t) => ({
         numero: t.sub.numero, peso: `${t.sub.num}/${t.sub.den}`, pesoPercentual: Number((BigInt(t.sub.num) * 1000000n / BigInt(t.sub.den)) ) / 10000,
-        atrasos: Object.fromEntries(relevantes.map((mi, b) => [carr.moedas[mi].trilha, carr.moedas[mi].a + ((t.sub.mascara >> b) & 1)])),
+        atrasos: Object.fromEntries(moedas.map((x, b) => [rotulos[b], x.a + ((t.sub.mascara >> b) & 1)])),
         valorEsperado: t.saida.valorEsperado, posicaoProvavel: t.saida.posicaoProvavel, distribuicao: t.saida.distribuicao, eventos: t.saida.eventos,
       })),
       mediaPonderada: { valorEsperado: media.valorEsperado.slice(), posicaoProvavel: media.posicaoProvavel.slice(), distribuicao: media.distribuicao.slice() },

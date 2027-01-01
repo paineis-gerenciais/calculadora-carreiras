@@ -4,6 +4,8 @@
 // Módulo puro: sem DOM, sem relógio, sem aleatoriedade.
 import { ErroMotor, LIMITES, MEMORIA_VERSAO, VERSAO_ESPECIFICACAO } from "../constantes.js";
 import { deltaPonto } from "../delta.js";
+import { formatarFracao, microPercentual } from "../numero.js";
+import { fatorGanho } from "../topo.js";
 import { CATALOGO, VERSAO_CATALOGO } from "./catalogo.js";
 
 export const FORMATO_MEMORIA = "simulador-carreiras/memoria";
@@ -14,14 +16,28 @@ const DELTA_PAPEL = new Set(["VEN", "PAR_pct", "PAR_fixa", "PAR_vpni", "PAR_inc"
 
 const centavos = (x) => ({ u: "centavos", v: Number(x) });
 /** Fator `F_k` do ganho depois do topo como fração (somado: 1 + k·x; composto: (1 + x)^k). */
-function fatorGanhoDe(g) {
-  const micro = BigInt(Math.round(Number(g.pct) * 1e6));
-  const E8 = 10n ** 8n;
-  return g.forma === "somado" ? [E8 + BigInt(g.k) * micro, E8] : [(E8 + micro) ** BigInt(g.k), E8 ** BigInt(g.k)];
-}
+const fatorGanhoDe = (g) => fatorGanho({ forma: g.forma, micro: BigInt(microPercentual(g.pct)) }, g.k); // o mesmo caminho exato do motor
 // Fração de dinheiro vai em reais (o motor guarda centavos: o denominador leva o fator 100); as demais, na própria unidade.
 const fracao = (num, den) => ({ u: "fracao", num: num.toString(), den: den.toString() });
 const percentual = (v) => ({ u: "percentual", v });
+
+/**
+ * Insumos do mês (aba M6): números prontos para a planilha. `q` = servidores esperados; `E`, `fixa` e dinheiro em reais e centavos
+ * como indicado; `pct` em %; os campos de dinheiro (`RB`, `par`, `enc`, `fixa`) em centavos inteiros.
+ */
+function insumosDoNo({ q, E, pct, fixa, RB, k, f, par, enc }, ultimos) {
+  // de um mês para o outro quase sempre os mesmos: só a divisão que mudou é refeita
+  const decimal = (campo, num, den) => {
+    let u = ultimos[campo];
+    if (u === undefined || u[0] !== num || u[1] !== den) u = ultimos[campo] = [num, den, Number(formatarFracao(num, den, 6))];
+    return u[2];
+  };
+  return {
+    q: decimal("q", q[0], q[1]), E: decimal("E", E[0], E[1]), pct: decimal("pct", pct[0] * 100n, pct[1]), fixa: Number(fixa), RB: Number(RB), k, f: decimal("f", f[0], f[1]),
+    PAR_pct: Number(par[0]), PAR_fixa: Number(par[1]), PAR_vpni: Number(par[2]), PAR_inc: Number(par[3]),
+    ENC_base: Number(enc[0]), ENC_13: Number(enc[1]), ENC_fer: Number(enc[2]),
+  };
+}
 
 function erroInterno(mensagem) {
   return new ErroMotor({ codigo: "ERRO_INTERNO", mensagem, caminho: "" });
@@ -63,6 +79,7 @@ export function criarRastreador({ ctx, guardar = true, catalogo = CATALOGO, teto
     usados.add(id);
   }
 
+  const ultimosInsumos = Object.create(null);
   const rastro = {
     catalogo,
     /** Ids de passo vistos até agora (cobertura, teste T7). */
@@ -110,11 +127,15 @@ export function criarRastreador({ ctx, guardar = true, catalogo = CATALOGO, teto
       const m = cr?.meses.find((x) => x.t === t);
       if (m && m.detalhe) (m.eventos ??= []).push({ id, resumo, termos, valor });
     },
-    /** `totais`: [VEN, PAR, D13, FER, ENC, TOT] (BigInt); `deltas`: [δVEN, δPAR, δD13, δFER, δENC] (nanoreais) ou ausente. */
-    fimMes(totais, deltas = null) {
+    /**
+     * `totais`: [VEN, PAR, D13, FER, ENC, TOT] (BigInt); `deltas`: [δVEN, δPAR, δD13, δFER, δENC] (nanoreais) ou ausente;
+     * `insumos` (opcional): variáveis do mês (q_t, E, percentual, parcela fixa, RB, k, f_k, parcelas e encargos), guardadas no nó do mês.
+     */
+    fimMes(totais, deltas = null, insumos = null) {
       if (!mesAtual) return;
       mesAtual.totais = totais;
       mesAtual.deltas = deltas;
+      mesAtual.insumos = insumos;
       cenAtual.meses.push(mesAtual);
       mesAtual = null;
     },
@@ -287,6 +308,7 @@ export function criarRastreador({ ctx, guardar = true, catalogo = CATALOGO, teto
       { simbolo: "ENC", valor: dinheiro(ENC), ref: ids.ENC },
     ]);
     nMes.delta = dTOT;
+    if (m.insumos) nMes.insumos = insumosDoNo(m.insumos, ultimosInsumos);
     emitir(nMes);
     // vencimento, servidores esperados e valor médio esperado (trecho)
     fim("VEN", mesId, "formula", "componente", "vencimento", reg.VEN);
@@ -367,7 +389,9 @@ export function criarRastreador({ ctx, guardar = true, catalogo = CATALOGO, teto
       n.delta = d;
       emitir(n);
     };
-    comDelta(no(mesId, paiId, "soma", "mes", endMes({ componente: "total" }), "nucleo.total", centavos(TOT), null), dTOT);
+    const nMes = no(mesId, paiId, "soma", "mes", endMes({ componente: "total" }), "nucleo.total", centavos(TOT), null);
+    if (m.insumos) nMes.insumos = insumosDoNo(m.insumos, ultimosInsumos);
+    comDelta(nMes, dTOT);
     comDelta(no(ids.VEN, mesId, "formula", "componente", endMes({ componente: "vencimento" }), "nucleo.vencimento", centavos(VEN), null), dm && dm[0]);
     comDelta(no(ids.PAR, mesId, "soma", "componente", endMes({ componente: "parcelas" }), "nucleo.parcelas", centavos(PAR), null), dm && dm[1]);
     comDelta(no(ids.D13, mesId, "formula", "componente", endMes({ componente: "decimo_terceiro" }), "nucleo.d13_mes", centavos(D13), null), dm && dm[2]);

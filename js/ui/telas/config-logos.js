@@ -73,6 +73,7 @@ export function cartaoLogos() {
     else if (lista && !lista.itens.length) corpo.append(criar('p', { class: 'small muted' }, 'A lista do site está vazia: valem os logos atuais.'));
   };
   pintar(null);
-  listaDeLogos().then((lista) => pintar(lista));
+  // Abrir Configurações busca a lista de novo; o cabeçalho acompanha.
+  listaDeLogos({ atualizar: true }).then((lista) => { pintar(lista); window.dispatchEvent(new Event('logos-atualizados')); });
   return cartao;
 }

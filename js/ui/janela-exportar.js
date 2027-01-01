@@ -1,6 +1,7 @@
 // Janela "Exportar" (v2): abre pelo botão da barra do estudo, em qualquer tela do estudo. Reúne Excel, PowerPoint, JSON e o
 // relatório da Memória de Cálculo. Depois de um download bem-sucedido a janela fecha sozinha e o resultado aparece numa faixa
 // abaixo da barra; em caso de erro ela fica aberta, com o motivo, para tentar de novo. Esc também fecha (<dialog> nativo).
+import { comAjuda } from './ajuda.js';
 import { abrirDialogo, anunciar, botao, faixa } from './componentes.js';
 import { criar, esvaziar, linkRota } from './dom.js';
 import { estado } from './estado.js';
@@ -59,12 +60,12 @@ export function abrirJanelaExportar() {
     });
     lista.append(criar('li', { class: 'item-exportar' },
       criar('span', { class: 'item-exportar-ic' }, icone(it.icone)),
-      criar('div', {}, criar('h3', {}, it.titulo), criar('p', { class: 'small muted' }, it.texto)), b));
+      criar('div', {}, it.tipo === 'json' ? comAjuda(criar('h3', {}, it.titulo), 'json', 'titulo-ajuda', 'exportar') : criar('h3', {}, it.titulo), criar('p', { class: 'small muted' }, it.texto)), b));
   }
   const relatorio = linkRota('Abrir o relatório', '#/memoria', { class: 'btn btn-fant', id: 'link-exportar-memoria' });
   lista.append(criar('li', { class: 'item-exportar' },
     criar('span', { class: 'item-exportar-ic' }, icone('calc')),
-    criar('div', {}, criar('h3', {}, 'Relatório da Memória de Cálculo'),
+    criar('div', {}, comAjuda(criar('h3', {}, 'Relatório da Memória de Cálculo'), 'memoria', 'titulo-ajuda', 'exportar'),
       criar('p', { class: 'small muted' }, 'Documento com as contas que chegam ao total, para imprimir ou salvar em PDF; a tela do relatório também gera o Excel.')),
     relatorio));
   relatorio.addEventListener('click', () => janela?.fechar());

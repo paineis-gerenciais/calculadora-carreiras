@@ -1,0 +1,186 @@
+{
+  "formato": "simulador-carreiras/estudo",
+  "versao_formato": 2,
+  "versao_especificacao": "2026-10-23",
+  "exportado_em": "2027-01-01T00:00:00-03:00",
+  "tipo_dados": "ficticio",
+  "estudo": {
+    "nome": "Tribunal Exemplo: analista judiciário (Dados fictícios)",
+    "mes_posicao": "2026-12",
+    "exercicios": 3,
+    "revisoes_gerais": [],
+    "encargos_patronais": "20",
+    "taxa_saida_anual": "0",
+    "tolerancia_conferencia": "0.01",
+    "decimo_terceiro": {"ativo": true, "mes_primeira_parcela": null, "pct_primeira_parcela": "50"},
+    "ferias_terco": {
+      "ativo": true,
+      "distribuicao": "uniforme",
+      "meses": []
+    },
+    "encargos_incidem": {"decimo_terceiro": true, "terco_ferias": false},
+    "fixa_integra_remuneracao": true,
+    "notas": "EXEMPLO PARA EXPLORAR O SIMULADOR (Dados fictícios). Tudo aqui é inventado: o órgão, a carreira, a tabela, os servidores, as regras e a proposta. Nada representa um órgão de verdade nem serve para decisão.\nCenário atual: tabela com 3 classes e 5 padrões; progressão de 1 padrão a cada 24 meses (êxito de 100%); promoção de 1 classe a cada 48 meses (êxito de 50%). Sem revisão geral, sem parcelas e sem saída de servidores.\nProposta: 5% a mais na tabela a partir de 2027-07, com as demais regras iguais.\nÉ um estudo comum: você pode mudar ou excluir."
+  },
+  "carreiras": [
+    {
+      "id": "e7e3b0a1c2d4",
+      "nome": "Analista judiciário (Dados fictícios)",
+      "base": {
+        "colunas": ["codigo_registro", "carga_horaria", "posicao_eixo1", "posicao_eixo2", "meses_cumpridos_eixo1", "meses_cumpridos_eixo2", "quantidade", "tempo_servico_meses", "titulacao", "valor_parcela_fixa"],
+        "linhas": [
+          ["EX-01", null, "A", "1", 0, 0, 14, 0, null, null],
+          ["EX-02", null, "A", "1", 12, 12, 10, 12, null, null],
+          ["EX-03", null, "A", "2", 24, 6, 9, 30, null, null],
+          ["EX-04", null, "A", "2", 36, 18, 8, 42, null, null],
+          ["EX-05", null, "A", "3", 40, 18, 8, 60, null, null],
+          ["EX-06", null, "A", "3", 8, 2, 6, 64, null, null],
+          ["EX-07", null, "A", "4", 30, 3, 5, 80, null, null],
+          ["EX-08", null, "A", "4", 46, 21, 4, 96, null, null],
+          ["EX-09", null, "B", "1", 10, 20, 7, 100, null, null],
+          ["EX-10", null, "B", "2", 20, 8, 8, 116, null, null],
+          ["EX-11", null, "B", "2", 44, 10, 5, 124, null, null],
+          ["EX-12", null, "B", "3", 36, 15, 6, 140, null, null],
+          ["EX-13", null, "B", "4", 5, 22, 4, 160, null, null],
+          ["EX-14", null, "B", "4", 28, 0, 3, 176, null, null]
+        ]
+      },
+      "cenarios": [
+        {
+          "id": "atual",
+          "nome": "Cenário atual",
+          "papel": "atual",
+          "regras": {
+            "eixos": [
+              {
+                "nome": "Classe",
+                "rotulos": ["A", "B", "C"]
+              },
+              {
+                "nome": "Padrão",
+                "rotulos": ["1", "2", "3", "4", "5"]
+              }
+            ],
+            "versoes": [
+              {
+                "inicio_vigencia": "2026-01",
+                "referencia_valores": "2026-12",
+                "tabelas": [
+                  {
+                    "carga_horaria": null,
+                    "modo": "digitada",
+                    "valores": [
+                      ["8000.00", "8200.00", "8400.00", "8600.00", "8800.00"],
+                      ["9400.00", "9600.00", "9800.00", "10000.00", "10200.00"],
+                      ["10800.00", "11000.00", "11200.00", "11400.00", "11600.00"]
+                    ]
+                  }
+                ]
+              }
+            ],
+            "trilhas": [
+              {
+                "id": "progressao",
+                "eixo": 2,
+                "passos": 1,
+                "intersticio_meses": 24,
+                "taxa_exito": "100",
+                "atraso_efeito_meses": 0,
+                "regra_posicao_outro_eixo": "manter",
+                "primeiro_intersticio_meses": null,
+                "apos_topo": null
+              },
+              {
+                "id": "promocao",
+                "eixo": 1,
+                "passos": 1,
+                "intersticio_meses": 48,
+                "taxa_exito": "50",
+                "atraso_efeito_meses": 0,
+                "regra_posicao_outro_eixo": "manter",
+                "primeiro_intersticio_meses": null,
+                "apos_topo": null
+              }
+            ],
+            "nao_acumulacao": [],
+            "parcelas": [],
+            "estagio": null,
+            "vpni": null,
+            "eventos": [],
+            "cargos": []
+          }
+        },
+        {
+          "id": "proposta",
+          "nome": "Proposta",
+          "papel": "proposta",
+          "inicio_vigencia": "2027-07",
+          "enquadramento": {"tipo": "mesma_posicao"},
+          "regras": {
+            "eixos": [
+              {
+                "nome": "Classe",
+                "rotulos": ["A", "B", "C"]
+              },
+              {
+                "nome": "Padrão",
+                "rotulos": ["1", "2", "3", "4", "5"]
+              }
+            ],
+            "versoes": [
+              {
+                "inicio_vigencia": "2026-01",
+                "referencia_valores": "2026-12",
+                "tabelas": [
+                  {
+                    "carga_horaria": null,
+                    "modo": "digitada",
+                    "valores": [
+                      ["8400.00", "8610.00", "8820.00", "9030.00", "9240.00"],
+                      ["9870.00", "10080.00", "10290.00", "10500.00", "10710.00"],
+                      ["11340.00", "11550.00", "11760.00", "11970.00", "12180.00"]
+                    ]
+                  }
+                ]
+              }
+            ],
+            "trilhas": [
+              {
+                "id": "progressao",
+                "eixo": 2,
+                "passos": 1,
+                "intersticio_meses": 24,
+                "taxa_exito": "100",
+                "atraso_efeito_meses": 0,
+                "regra_posicao_outro_eixo": "manter",
+                "primeiro_intersticio_meses": null,
+                "apos_topo": null
+              },
+              {
+                "id": "promocao",
+                "eixo": 1,
+                "passos": 1,
+                "intersticio_meses": 48,
+                "taxa_exito": "50",
+                "atraso_efeito_meses": 0,
+                "regra_posicao_outro_eixo": "manter",
+                "primeiro_intersticio_meses": null,
+                "apos_topo": null
+              }
+            ],
+            "nao_acumulacao": [],
+            "parcelas": [],
+            "estagio": null,
+            "vpni": null,
+            "eventos": [],
+            "cargos": []
+          }
+        }
+      ],
+      "cargas_horarias": [],
+      "unidade_valor": "mensal",
+      "horas_aula_mes": null,
+      "suspensoes": []
+    }
+  ]
+}

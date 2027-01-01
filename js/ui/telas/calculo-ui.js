@@ -1,7 +1,9 @@
 // Obtém o resultado do motor para as telas de resultado (projeção, comparação, premissas) e mostra os estados:
 // falta de base, problemas no estudo, calculando (com progresso e cancelar), erro e cancelado.
 import { horizonte } from '../../motor/validacao.js';
-import { botao, faixa, vazio } from '../componentes.js';
+import { botao, faixa, semCaminho, vazio } from '../componentes.js';
+import { alvoDoCaminho } from '../completude.js';
+import { escolherCadastro } from '../selecao.js';
 import { BASE_PRECISA_REIMPORTAR, destinoDoErro } from '../validacao-etapa3.js';
 import { criar, esvaziar, linkRota } from '../dom.js';
 import { aceitarCusto, avisoDeCusto, custoAlto, custoJaAceito } from '../custo-calculo.js';
@@ -9,6 +11,16 @@ import { assinar, calcular, cancelarCalculo, estado, resultadoAtual } from '../e
 
 /** Nomes das carreiras sem linhas na base. */
 export const carreirasSemBase = () => estado.estudo.carreiras.filter((c) => c.base.linhas.length === 0).map((c) => c.nome);
+
+/** Proposta que começa depois do fim do período: o erro só aparece no cálculo, e o botão leva ao campo da vigência dela. */
+function ligacaoDaVigencia(erros) {
+  const e = erros.find((x) => /\.inicio_vigencia$/.test(x.caminho ?? ''));
+  const alvo = e && alvoDoCaminho(e.caminho);
+  if (!alvo) return null;
+  const a = linkRota('Ir para a vigência da proposta', '#/carreiras', { class: 'btn btn-prim' });
+  a.addEventListener('click', () => escolherCadastro(alvo.a, alvo.b, 'proposta'));
+  return a;
+}
 
 /**
  * Devolve o Resultado (calculando se preciso) ou null depois de mostrar em `area` o estado que impede o cálculo.
@@ -66,7 +78,8 @@ export async function prepararResultado(area, tentarDeNovo) {
     } else {
       const erros = e?.erros ?? [{ mensagem: 'Erro inesperado no cálculo.' }];
       area.append(faixa('erro', criar('strong', {}, 'Não foi possível calcular a projeção.'),
-        criar('ul', { class: 'lista-simples' }, erros.slice(0, 6).map((x) => criar('li', {}, x.mensagem))),
+        criar('ul', { class: 'lista-simples' }, erros.slice(0, 6).map((x) => criar('li', {}, semCaminho(x.mensagem)))),
+        ligacaoDaVigencia(erros), ' ',
         botao('Tentar de novo', { aoClicar: tentarDeNovo })));
     }
     return null;

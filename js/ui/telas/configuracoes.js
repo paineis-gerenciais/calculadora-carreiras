@@ -1,5 +1,5 @@
-// Configurações do estudo (v2, ponto de entrada): Equipe e perfis chega em etapa seguinte e aparece como
-// "Em breve" (spec D12). A cópia JSON já existe: baixa-se pela janela Exportar.
+// Configurações do estudo (v2, ponto de entrada): proteção de grupos, inativos, LRF, calendário, logos, cópia JSON (pela janela
+// Exportar) e Histórico. As contas e os perfis são criados fora do app (ADR 0002): não há cartão para eles.
 import { anunciar, botao, campo, faixa, selo } from '../componentes.js';
 import { K_LIMITE_MAX, K_LIMITE_MIN, kDoEstudo } from '../../motor/protecao.js';
 import { editar, estado } from '../estado.js';
@@ -11,10 +11,6 @@ import { cartaoInativos } from './config-inativos.js';
 import { cartaoLrf } from './config-lrf.js';
 import { cartaoCalendario } from './config-calendario.js';
 import { cartaoLogos } from './config-logos.js';
-
-const EM_BREVE = [
-  { id: 'equipe', titulo: 'Equipe e perfis', texto: 'Quem pode editar e quem só consulta o estudo (acesso com login).' },
-];
 
 /** Cartão "Proteção de grupos pequenos": o Editor muda o `k` do estudo (3 a 10); o Leitor só vê o valor. */
 function cartaoProtecao() {
@@ -78,8 +74,5 @@ export function telaConfiguracoes(container) {
     podeEditar() ? criar('section', { class: 'cartao cartao-v2', 'aria-labelledby': 'h-cfg-historico' },
       criar('div', { class: 'cartao-titulo' }, criar('h2', { id: 'h-cfg-historico' }, 'Histórico'), selo('Disponível', 'ok')),
       criar('p', {}, 'Quem gravou o quê e quando neste estudo.'),
-      criar('div', { class: 'acoes' }, linkRota('Abrir o Histórico', '#/historico', { class: 'btn btn-fant', id: 'link-config-historico' }))) : null,
-    EM_BREVE.map((x) => criar('section', { class: 'cartao cartao-v2', 'aria-labelledby': `h-cfg-${x.id}`, 'data-em-breve': x.id },
-      criar('div', { class: 'cartao-titulo' }, criar('h2', { id: `h-cfg-${x.id}` }, x.titulo), selo('Em breve', 'neutro')),
-      criar('p', { class: 'muted' }, x.texto))));
+      criar('div', { class: 'acoes' }, linkRota('Abrir o Histórico', '#/historico', { class: 'btn btn-fant', id: 'link-config-historico' }))) : null);
 }

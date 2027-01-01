@@ -3,6 +3,7 @@
 // docs/dados/regras-calculo-v2-populacao-fiscal.md (seções 3, 4.1, 5.1, 7.1 e 12) e regras-calculo-v2-carreira.md (seção 20.1). A tela não
 // valida nada por conta própria: os erros vêm do validador do motor, com a mensagem dele, e aparecem no campo. Valores que a lei do
 // ente define (paridade, percentual do provento, posições de ingresso, janela e vagas da cota) começam vazios.
+import { comAjuda } from '../ajuda.js';
 import { acoes, botao, campo, comoCartoes, confirmar, faixa, razao, selo, subsecao } from '../componentes.js';
 import { criar } from '../dom.js';
 import { campoParaDecimal, decimalParaCampo } from '../formatar.js';
@@ -85,6 +86,7 @@ function blocoCoortes(amb, a, base, mov, C, M) {
   const temRegra = (c) => Boolean(c.codigo && regraDeCoorte(mov.aposentadorias?.por_coorte, c.codigo));
   const lista = mov.coortes ?? [];
   const sec = subsecao('Coortes: grupos por data de ingresso');
+  comAjuda(sec.querySelector('h3'), 'coorte');
   sec.append(criar('p', { class: 'small' },
     'Coorte é um grupo de servidores que entrou no mesmo período e que a lei trata de outro jeito (por exemplo, quem ingressou antes e depois de uma data de corte). A planilha da base não traz data de ingresso, porque ela identificaria a pessoa: a coluna ',
     criar('code', {}, 'coorte'), ' traz só o código do grupo, que você prepara fora do simulador. Sem coortes, todos formam um grupo só.'));
@@ -365,6 +367,7 @@ export function painelCota(p, amb) {
   const base = `${amb.P()}.regras`;
   const R = (e) => e.carreiras[a].cenarios[b].regras;
   const sec = subsecao('Cota de vagas');
+  comAjuda(sec.querySelector('h3'), 'cota');
   sec.append(criar('p', { class: 'small' },
     'Algumas carreiras limitam por lei quantos servidores podem subir por ano (cota por classe, vagas por nível, teto de promoções). Quando há mais candidatos do que vagas, vale o ',
     criar('strong', {}, 'rateio proporcional'),

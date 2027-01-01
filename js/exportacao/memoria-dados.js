@@ -24,7 +24,7 @@ function arredondarMeioParaCima(num, den) {
   return neg ? -q : q;
 }
 
-export const VERSAO_APP = '2.0.0 (em desenvolvimento)';
+export const VERSAO_APP = '2.1.0';
 export { VERSAO_ESPECIFICACAO };
 export const NOME_MEMORIA = 'Memória de Cálculo';
 export const LIMITE_MARCADAS = 20;
@@ -898,6 +898,12 @@ function cenarioAtualDe(f, car) {
   return f.res.carreiras.find((c) => c.id === car).cenarios.find((c) => c.papel === 'atual');
 }
 
+/** O título do impacto já diz o período ("no horizonte", "em 2027"): o subtítulo só repete o que não está nele. */
+function subtituloImpacto(f, a, car) {
+  const periodo = a.ex == null && a.exDe == null ? null : periodoTexto(a);
+  return [periodo, `carreira ${nomeCarreira(f, car)}`, posicaoBase(f)].filter(Boolean).join(' · ');
+}
+
 function visaoImpacto(f, a) {
   const car = a.carr ?? f.res.carreiras[0].id;
   const atual = cenarioAtualDe(f, car);
@@ -906,7 +912,7 @@ function visaoImpacto(f, a) {
   const vp = valorDe(f, prop);
   const va = valorDe(f, base);
   const v = {
-    titulo: tituloDe(f, { ...a, carr: car }), subtitulo: `${a.ex == null && a.exDe == null ? 'horizonte' : periodoTexto(a)} · carreira ${nomeCarreira(f, car)} · ${posicaoBase(f)}`,
+    titulo: tituloDe(f, { ...a, carr: car }), subtitulo: subtituloImpacto(f, a, car),
     simples: simplesDe(a), tabs: [], por: null, endereco: a, valor: vp - va,
   };
   const dp = deltaDe(f, prop);
@@ -916,7 +922,7 @@ function visaoImpacto(f, a) {
   const nomeProp = nomeCenario(f, car, a.cen);
   v.divisao = {
     itens: [
-      { rotulo: nomeProp === atual.nome ? 'Proposta' : `Proposta · ${nomeProp}`, valor: vp, delta: dp, deltaTexto: descreverDelta(vp, dp), prox: { medida: 'custo', carr: car } },
+      { rotulo: /^proposta(\s|$)/i.test(nomeProp) ? nomeProp : `Proposta · ${nomeProp}`, valor: vp, delta: dp, deltaTexto: descreverDelta(vp, dp), prox: { medida: 'custo', carr: car } },
       { rotulo: 'Cenário atual (menos)', valor: -va, delta: da === null ? null : -da, deltaTexto: da === null ? null : descreverDelta(-va, -da), prox: { medida: 'custo', carr: car, cen: atual.id } },
     ],
     soma: vp - va, valor: vp - va, fecha: true, deltaSoma: v.delta,
@@ -934,7 +940,7 @@ function visaoPct(f, a) {
   const txt = relativo(imp, va);
   const nomeProp = nomeCenario(f, car, a.cen);
   return {
-    titulo: tituloDe(f, { ...a, carr: car }), subtitulo: `${a.ex == null && a.exDe == null ? 'horizonte' : periodoTexto(a)} · carreira ${nomeCarreira(f, car)} · ${posicaoBase(f)}`,
+    titulo: tituloDe(f, { ...a, carr: car }), subtitulo: subtituloImpacto(f, a, car),
     simples: simplesDe(a), tabs: [], por: null, endereco: a, valor: null, valorTexto: percentual(txt),
     razao: {
       texto: txt === 'n/d' ? 'O custo do cenário atual é zero neste período: o percentual não se aplica (n/d).' : `${percentual(txt)} = impacto ÷ custo do cenário atual (arredondado a 2 casas na tela).`,
@@ -948,6 +954,31 @@ function visaoPct(f, a) {
 export function somaConfere(f, a, por) {
   const d = dividir(f, a, por);
   return Boolean(d.fecha);
+}
+
+/**
+ * Insumos do mês (aba M6, especificação 8.2) de uma linha, somando as sub-linhas do atraso médio decimal: `{ q, E, pct, fixa, RB, k, f,
+ * PAR_pct, PAR_fixa, PAR_vpni, PAR_inc, ENC_base, ENC_13, ENC_fer, D, delta }` (dinheiro em centavos; `E` em reais; `delta` em nanoreais).
+ * Com sub-linhas, `E` é `null` (cada grupo tem a sua posição). `null` se o mês não está nos nós.
+ */
+export function insumosDoMes(nos, bases, mes) {
+  const lista = [];
+  let delta = 0;
+  for (const base of bases) {
+    if (nos.get(`${base}/${mes}`) === undefined) return null;
+    const { id } = noDoMes(nos, base, mes);
+    const n = nos.get(id);
+    if (!n?.insumos) return null;
+    lista.push(n.insumos);
+    delta = delta === null || n.delta === null ? null : delta + n.delta;
+  }
+  const r = { ...lista[0], delta };
+  if (lista.length > 1) {
+    r.E = null;
+    r.q = Number(lista.reduce((s, x) => s + x.q, 0).toFixed(6));
+    for (const c of ['RB', 'PAR_pct', 'PAR_fixa', 'PAR_vpni', 'PAR_inc', 'ENC_base', 'ENC_13', 'ENC_fer']) r[c] = lista.reduce((s, x) => s + x[c], 0);
+  }
+  return r;
 }
 
 /** Total e cinco componentes (centavos) de um mês de uma linha, dos nós do rastreio; `null` se o mês não está nos nós. */

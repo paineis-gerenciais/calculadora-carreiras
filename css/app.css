@@ -330,6 +330,7 @@ html.modo-reuniao .menu, html.modo-reuniao .editar-only { display: none; } /* a 
   text-decoration: underline dotted 2px; text-underline-offset: 5px; cursor: pointer; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .valor-memoria:hover { background: var(--accent-soft); }
+.tabela-longa .valor-memoria { scroll-margin-top: var(--size-touch); } /* com as setas, o valor focado não fica sob o cabeçalho fixo */
 .icone-memoria { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 tr.total .valor-memoria { font-weight: 700; }
 @media (max-width: 859px) { .valor-memoria { min-height: var(--size-touch); } }
@@ -393,6 +394,7 @@ button.parte:hover .parte__nome, button.parte:focus-visible .parte__nome { text-
 .documento-memoria h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-body-size); line-height: var(--text-body-line); }
 .documento-memoria table { font-size: var(--text-small-size); }
 .doc-faixa-fic { font-weight: 700; color: var(--warn-dark); }
+.documento-memoria tr.so-impressao { display: none; }
 .doc-titulo { margin: 0; }
 .doc-estudo { margin: 0 0 var(--space-2); font-size: var(--text-h3-size); line-height: var(--text-h3-line); font-weight: 600; overflow-wrap: anywhere; }
 .doc-cartoes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -425,6 +427,7 @@ button.parte:hover .parte__nome, button.parte:focus-visible .parte__nome { text-
   .documento-memoria .tabela-com-legenda, .documento-memoria .rolagem { margin-bottom: 6pt; }
   .doc-cartoes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .documento-memoria thead { display: table-header-group; }
+  .documento-memoria tr.so-impressao { display: table-row; }
   .documento-memoria thead th { position: static; }
   .rolagem, .rolagem-alta, .doc-secao-larga { overflow: visible !important; max-height: none !important; }
   .doc-nova-pagina { break-before: page; }

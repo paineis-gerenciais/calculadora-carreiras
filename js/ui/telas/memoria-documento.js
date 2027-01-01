@@ -171,12 +171,25 @@ export function montarDocumento(r) {
       criar('p', {}, 'Uma trilha com atraso médio decimal (por exemplo, 1,5 mês) divide cada linha da base em dois grupos exatos: parte dos servidores com o atraso inteiro de baixo e parte com o de cima. O valor da linha é a soma das sub-linhas, ao centavo.'));
     for (const c of r.atrasoContas) {
       raiz.append(tabelaCamadas(`${c.carreira}: grupos por trilha`, [{ texto: 'Trilha' }, { texto: 'Atraso médio (meses)' }, { texto: 'Grupo de baixo' }, { texto: 'Grupo de cima' }],
-        c.moedas.map((x) => [String(x.trilha), String(x.mu).replace('.', ','), `${100 - x.f}% com ${x.a} ${x.a === 1 ? 'mês' : 'meses'}`, `${x.f}% com ${x.a + 1} meses`])));
+        c.moedas.map((x) => [String(x.rotulo ?? x.trilha), String(x.mu).replace('.', ','), `${100 - x.f}% com ${x.a} ${x.a === 1 ? 'mês' : 'meses'}`, `${x.f}% com ${x.a + 1} meses`])));
       if (c.subLinhas.length) raiz.append(tabelaCamadas(`${c.carreira}: sub-linhas`, [{ texto: 'Sub-linha' }, { texto: 'Peso' }, { texto: 'Atrasos' }],
         c.subLinhas.slice(0, 16).map((sl) => [String(sl.numero), String(sl.peso), Object.entries(sl.atrasos ?? {}).map(([t, v]) => `${t}: ${v}`).join('; ')])));
     }
   }
+  if (m.ficticio) repetirSeloNasPaginas(raiz);
   return raiz;
+}
+
+/**
+ * Firefox e outros navegadores ignoram as caixas de margem do `@page`, que levam "Dados fictícios" ao alto de cada página. O que mais é
+ * essencial (nome do estudo, aviso de uso, versão e impressão digital) está na capa. Para o selo não depender delas, ele entra como linha
+ * do cabeçalho de cada tabela, que o navegador repete quando a tabela passa de página. Só aparece na impressão.
+ */
+function repetirSeloNasPaginas(raiz) {
+  for (const thead of raiz.querySelectorAll('thead')) {
+    const colunas = thead.rows[0].cells.length;
+    thead.prepend(criar('tr', { class: 'so-impressao' }, criar('th', { colspan: String(colunas), class: 'doc-faixa-fic' }, 'Dados fictícios')));
+  }
 }
 
 /** Texto como string de CSS (entre aspas), sem controles, com `\` e `"` escapados. */

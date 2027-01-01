@@ -1,5 +1,6 @@
 // T6. Comparar carreiras e agregados (F5; CA-11): composição do custo por carreira, custo médio por servidor e agregado
 // (soma, calculada por agregacoes.agregado, igual à soma das carreiras por exercício).
+import { comAjuda } from '../ajuda.js';
 import { CORES_CARREIRA as CORES, agregadoAnual, linhasCustoMedio, seriesComposicao, specComposicao, specCustoMedio } from '../../exportacao/graficos.js';
 import { abas, campo, faixa, secao, tabela, vazio } from '../componentes.js';
 import { criar, esvaziar, linkRota } from '../dom.js';
@@ -175,8 +176,10 @@ export async function telaComparar(container, ctx = null, opcoes = {}) {
         linhas: linhasBase.map((l) => [l.nome, reaisMedio(l.atual), l.proposta === null ? (l.temProposta ? reaisMedio(null) : '-') : reais(l.proposta)]),
       })));
     };
-    painel.append(secao('Custo médio por servidor', criar('p', { class: 'small muted' }, 'Total do exercício (com 13º, 1/3 de férias e encargos) dividido pelos servidores-mês esperados.'),
-      campo({ rotulo: 'Exercício', tipo: 'selecao', valor: String(cp.ano), classe: 'campo-curto', opcoes: anos.map((a) => ({ valor: String(a), texto: String(a) })), aoMudar: (v) => { cp.ano = Number(v); desenharAno(); } }).no, alvo));
+    const cartaoMedio = secao('Custo médio por servidor', criar('p', { class: 'small muted' }, 'Total do exercício (com 13º, 1/3 de férias e encargos) dividido pelos servidores-mês esperados.'),
+      campo({ rotulo: 'Exercício', tipo: 'selecao', valor: String(cp.ano), classe: 'campo-curto', opcoes: anos.map((a) => ({ valor: String(a), texto: String(a) })), aoMudar: (v) => { cp.ano = Number(v); desenharAno(); } }).no, alvo);
+    comAjuda(cartaoMedio.querySelector('h2'), 'servidormes');
+    painel.append(cartaoMedio);
     desenharAno();
   }
 

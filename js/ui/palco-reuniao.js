@@ -17,8 +17,9 @@ import { assinarSelecao, escolher, normalizarSelecao, sel } from './selecao.js';
 import { carreirasSemBase, prepararResultado } from './telas/calculo-ui.js';
 import { temBlocoAParte } from './inativos.js';
 import { premissasInativosResumo, premissasLrfResumo } from '../exportacao/premissas-etapa6.js';
-import { avisoCarreirasPequenas, blocoInativosAParte, decomposicaoInativos, campoCarreira, comSinal, dadosDoCenario, fraseDoImpacto, soma, tabelaResumo } from './telas/resultado-v2.js';
+import { avisoCarreirasPequenas, blocoInativosAParte, decomposicaoInativos, campoCarreira, comSinal, dadosDoCenario, fraseDoImpacto, soma, tabelaResumo, avisoPeriodo, marcaCenario } from './telas/resultado-v2.js';
 import { porExercicio, relativo } from '../motor/agregacoes.js';
+import { periodoDoResultado, somando, textoPeriodo } from './periodo.js';
 
 /** Telas do palco, na ordem: "Carreiras" (comparação) só aparece com 2 ou mais carreiras no estudo. */
 export function telasDaReuniao(nCarreiras) {
@@ -131,7 +132,7 @@ export function iniciarPalcoReuniao(raiz = document) {
     const seg = criar('div', { class: 'seg', role: 'group', 'aria-label': 'Cenário' }, car.cenarios.map((c, i) => {
       const ativo = i === sel.b;
       const b = criar('button', { type: 'button', class: 'seg-item', 'aria-current': ativo ? 'true' : null, 'data-cenario-indice': String(i) },
-        ativo ? icone('ok', true) : null, c.papel === 'atual' ? 'Atual' : c.nome);
+        ativo ? icone('ok', true) : null, criar('span', { class: 'seg-marca' }, marcaCenario(i)), c.papel === 'atual' ? 'Atual' : c.nome);
       if (c.papel === 'atual') b.setAttribute('aria-label', ativo ? 'Atual (cenário escolhido)' : 'Atual');
       b.addEventListener('click', () => escolher(sel.a, i));
       return b;
@@ -232,12 +233,14 @@ export function iniciarPalcoReuniao(raiz = document) {
 
   function telaResumo(r, d, mem) {
     const carr = d.carreira.id;
-    const n = r.exercicios.length;
+    const periodo = textoPeriodo(periodoDoResultado(r));
     const kpi = (rotulo, conteudo) => criar('div', { class: 'kpi' }, criar('span', { class: 'kpi-rotulo' }, rotulo), criar('span', { class: 'kpi-valor' }, conteudo));
     if (d.proposta) {
-      const iMax = d.imp.reduce((m, x, i) => (x > d.imp[m] ? i : m), 0);
+      // o de maior valor absoluto: numa proposta mais barata, é a maior redução
+      const iMax = d.imp.reduce((m, x, i) => (Math.abs(x) > Math.abs(d.imp[m]) ? i : m), 0);
       const anoMax = r.exercicios[iMax].ano;
       return secaoTela(0, 'Resumo',
+        avisoPeriodo({ focoDepois: '#reuniao-palco' }),
         criar('p', { class: 'reuniao-lead' }, `Impacto acumulado da ${d.proposta.nome}${d.inicioVigencia ? `, vigência ${d.inicioVigencia}` : ''}`),
         criar('p', { class: 'reuniao-grande', id: 'reuniao-impacto' }, mem(comSinal(d.impTotal), { medida: 'impacto', cen: d.proposta.id, carr, ex: null }),
           criar('span', { class: 'reuniao-grande-pct' }, ' (', mem(percentual(d.pctTotal), { medida: 'pct', cen: d.proposta.id, carr, ex: null }), ')')),
@@ -245,16 +248,23 @@ export function iniciarPalcoReuniao(raiz = document) {
         decomposicaoInativos(d, 'reuniao-frase', null),
         avisoCarreirasPequenas(carr),
         criar('div', { class: 'reuniao-kpis' },
-          kpi('Cenário atual no horizonte', mem(reais(d.totalAtual), { cen: d.atual.id, carr, ex: null, comp: 'total' })),
-          kpi(`${d.proposta.nome} no horizonte`, mem(reais(d.totalProp), { cen: d.proposta.id, carr, ex: null, comp: 'total' })),
-          kpi('Maior impacto', [`${anoMax} · `, mem(comSinal(d.imp[iMax]), { medida: 'impacto', cen: d.proposta.id, carr, ex: anoMax })])),
+          kpi([marcaCenario(d.atual.estilo), `Cenário atual, ${periodo}`], mem(reais(d.totalAtual), { cen: d.atual.id, carr, ex: null, comp: 'total' })),
+          kpi([marcaCenario(d.proposta.estilo), `${d.proposta.nome}, ${periodo}`], mem(reais(d.totalProp), { cen: d.proposta.id, carr, ex: null, comp: 'total' })),
+          kpi(d.imp[iMax] < 0 ? 'Maior redução' : 'Maior impacto', [`${anoMax} · `, mem(comSinal(d.imp[iMax]), { medida: 'impacto', cen: d.proposta.id, carr, ex: anoMax })])),
         rotuloSecao(r, 'Ativos'), tabelaAnual(r, d, mem), blocoInativosAParte(r, d, mem, { id: 'bloco-inativos-a-parte-reuniao' }));
     }
     const iMax = d.exAtual.reduce((m, x, i) => (x > d.exAtual[m] ? i : m), 0);
+    const n = r.exercicios.length;
+    const primeira = d.carreira.cenarios.findIndex((c) => c.papel === 'proposta');
     return secaoTela(0, 'Resumo',
-      criar('p', { class: 'reuniao-lead' }, 'Cenário atual no horizonte'),
+      avisoPeriodo({ focoDepois: '#reuniao-palco' }),
+      criar('p', { class: 'reuniao-lead' }, `Cenário atual, ${somando(r)}`),
       criar('p', { class: 'reuniao-grande', id: 'reuniao-custo' }, mem(reais(d.totalAtual), { cen: d.atual.id, carr, ex: null, comp: 'total' })),
-      criar('p', { class: 'reuniao-frase' }, `Custo do estudo em ${r.meses.length} meses, de ${r.meses[0]} a ${r.meses[r.meses.length - 1]}. Escolha uma proposta no seletor de cenário para ver o impacto.`),
+      criar('p', { class: 'reuniao-frase' }, `Custo do estudo em ${r.meses.length} meses, de ${r.meses[0]} a ${r.meses[r.meses.length - 1]}.${primeira < 0 ? ' Esta carreira ainda não tem proposta.' : ''}`),
+      primeira < 0 ? null : criar('p', {}, botao(`Ver o impacto da ${d.carreira.cenarios[primeira].nome}`, {
+        variante: 'prim', atributos: { id: 'btn-reuniao-ver-proposta' },
+        aoClicar: () => { escolher(sel.a, primeira); partes?.principal.focus(); },
+      })),
       decomposicaoInativos(d, 'reuniao-frase', null),
       avisoCarreirasPequenas(carr),
       criar('div', { class: 'reuniao-kpis' },
@@ -337,7 +347,7 @@ export function iniciarPalcoReuniao(raiz = document) {
       celula('Impacto', sp === null ? '—' : comSinal(sp - sa)), celula('%', sp === null ? '—' : percentual(relativo(sp - sa, sa))));
     const cab = ['Carreira', 'Cenário atual', 'Primeira proposta', 'Impacto', '%'].map((c, i) => criar('th', { scope: 'col', class: i > 0 ? 'n' : null }, c));
     return secaoTela(4, 'Comparação das carreiras',
-      criar('p', { class: 'muted reuniao-legenda' }, `Custo de cada carreira de ${r.meses[0]} a ${r.meses[r.meses.length - 1]}, em R$. Carreira sem proposta entra na soma com o cenário atual.`),
+      criar('p', { class: 'muted reuniao-legenda' }, `Custo de cada carreira, ${somando(r)}, de ${r.meses[0]} a ${r.meses[r.meses.length - 1]}, em R$. Carreira sem proposta entra na soma com o cenário atual.`),
       criar('div', { class: 'reuniao-tabela' }, criar('table', { class: 'tabela-resumo' },
         criar('caption', { class: 'so-leitor' }, 'Custo no horizonte por carreira: cenário atual, primeira proposta, impacto e percentual'),
         criar('thead', {}, criar('tr', {}, cab)), criar('tbody', {}, linhas.map(tr)), criar('tfoot', {}, total_))));

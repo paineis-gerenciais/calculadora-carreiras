@@ -6,16 +6,14 @@ import { campo, faixa, selo } from '../componentes.js';
 import { criar } from '../dom.js';
 import { editar, estado } from '../estado.js';
 import { campoParaDecimal, decimalParaCampo } from '../formatar.js';
+import { AVISO_A_PARTE_APOSENTADORIA, temAposentadoriaPorRegra } from '../inativos.js';
 import { inativosPadrao } from '../modelo.js';
 import { podeEditar } from '../perfil.js';
 
+export { AVISO_A_PARTE_APOSENTADORIA, temAposentadoriaPorRegra };
+
 export const TEXTO_MODO_SOMAR = 'Somar: os inativos e pensionistas entram no total do estudo e no impacto, como mais um componente do custo.';
 export const TEXTO_MODO_A_PARTE = 'Conta à parte: os inativos e pensionistas aparecem num bloco próprio, com custo e impacto próprios, e não somam ao total dos ativos.';
-export const AVISO_A_PARTE_APOSENTADORIA = 'Com aposentadorias por regra ligadas e a conta à parte, os ativos caem e a despesa migra para o bloco dos inativos: o total dos ativos sozinho não mostra economia real.';
-
-/** Alguma carreira tem aposentadoria por regra ligada? */
-export const temAposentadoriaPorRegra = (estudo) => (estudo?.carreiras ?? []).some((c) => c.movimentacao?.aposentadorias?.ativa);
-
 export function cartaoInativos() {
   const ina = () => estado.estudo.estudo.inativos ?? inativosPadrao();
   const editavel = podeEditar();
@@ -71,7 +69,7 @@ export function cartaoInativos() {
     }
   }
   corpo.append(modo.no, explicacaoModo, avisoModo, extincao.no, rotuloExtincao, encargos.no,
-    criar('p', { class: 'small muted' }, 'Falta algo? O índice dos benefícios sem paridade fica em Carreiras, seção 11, e a planilha dos inativos em Base, parte Inativos e pensionistas.'));
+    criar('p', { class: 'small muted' }, 'Falta algo? O índice dos benefícios sem paridade fica em Carreiras, seção 11, e a planilha dos inativos em Base de servidores, parte Inativos e pensionistas.'));
   atualizar();
   return criar('section', { class: 'cartao cartao-v2', 'aria-labelledby': 'h-cfg-inativos', id: 'cartao-inativos' }, cabeca,
     criar('p', {}, 'Despesa com aposentados e pensionistas. Escolha se ela entra no total ou fica numa conta à parte.'),

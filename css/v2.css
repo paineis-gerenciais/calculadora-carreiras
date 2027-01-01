@@ -45,6 +45,12 @@ body { font-variant-numeric: tabular-nums; }
 .menu-estudo { margin: 0 var(--space-3) var(--space-2); padding-bottom: var(--space-3); border-bottom: var(--border-width) solid var(--sidebar-hover); color: var(--on-accent); font-weight: 600; line-height: 1.375rem; overflow-wrap: anywhere; }
 .menu .grupo { margin: var(--space-3) var(--space-3) var(--space-1); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sidebar-note); }
 .menu .menu-nota { margin-left: auto; }
+/* Marca "Falta" (v2.1, 3.4): ícone e texto, no menu, na barra do celular e na página Mais */
+.menu-nota, .menu .menu-nota { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-pill); background: var(--warn-soft); color: var(--warn-dark); font-size: var(--text-caption-size); line-height: 1.25rem; font-weight: 700; }
+.menu-nota .icone { width: 14px; height: 14px; color: inherit; }
+.item-mais .menu-nota { margin-left: auto; }
+.item-mais .menu-nota .icone { color: inherit; }
+.mais-grupo { margin: var(--space-3) 0 var(--space-2); font-size: var(--text-small-size); line-height: var(--text-small-line); }
 .menu-lista { min-height: 100%; }
 .menu-rodape { display: flex; flex-direction: column; gap: var(--space-1); margin-top: auto; padding-top: var(--space-3); border-top: var(--border-width) solid var(--sidebar-hover); }
 .menu-rodape[hidden] { display: none; }
@@ -223,7 +229,6 @@ details.recolhida[open] > summary .icone { transform: rotate(180deg); }
 .aba-seg { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--size-touch); padding: 0 var(--space-3); border-radius: var(--radius-pill); border: var(--border-width) solid var(--border-strong); background: var(--surface); color: var(--accent); font: 600 var(--text-small-size) / var(--text-small-line) var(--font-base); cursor: pointer; }
 .aba-seg:hover { background: var(--accent-soft); }
 .aba-seg[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.aba-seg.em-breve { border-style: dashed; border-color: var(--border); color: var(--ink-soft); background: transparent; }
 
 /* ---- Estudos: cartões */
 .lista-cartoes-v2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
@@ -286,3 +291,148 @@ html.modo-reuniao .hero-numero { font-size: 3rem; line-height: 3.5rem; }
   padding: var(--space-3); display: grid; gap: var(--space-2);
 }
 .painel-modelo p, .painel-modelo ul { margin: 0; }
+
+/* ---- v2.1: período, destaque em frase, marca de cenário e lista do que falta */
+:root {
+  --size-faixa-impacto-aviso: 9rem; /* faixa de impacto com a linha "o período mudou" */
+  --size-ajuda-largura: 320px;
+}
+.marca-cen { width: 12px; height: 12px; margin-right: var(--space-2); vertical-align: baseline; }
+.marca-cen.marca-quadrado, .marca-cen.marca-circulo { border: 2px solid var(--surface); box-sizing: content-box; width: 10px; height: 10px; }
+.hero.hero-v21 { display: block; }
+.hero .hero-resposta { margin: var(--space-1) 0 var(--space-3); font-size: 1.25rem; line-height: 2rem; color: var(--accent-soft); }
+.hero .hero-resposta .hero-numero { display: block; margin: 0 !important; }
+.hero-v21 .hero-lado { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.hero-v21 .hero-acao { margin-top: var(--space-3) !important; }
+@media (max-width: 859px) { .hero .hero-resposta { margin: 0 0 var(--space-3); font-size: 1rem; line-height: 1.5rem; } }
+.cartao-cen { border-top: 6px solid var(--serie-atual); }
+.cartao-cen-1 { border-top-color: var(--serie-p1); }
+.cartao-cen-2 { border-top-color: var(--serie-p2); }
+.cartao-cen-3 { border-top-color: var(--serie-p3); }
+.faltas-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.falta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: var(--surface-sunken); }
+.falta h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 1rem; line-height: 1.5rem; }
+.falta p { margin: 0; overflow-wrap: anywhere; }
+.falta-proxima { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 599px) { .falta { grid-template-columns: minmax(0, 1fr); } }
+.painel-espera { margin-bottom: var(--space-4); }
+.hero-mini span.marca { display: inline-block; }
+#cenarios-lead { margin-bottom: var(--space-3); }
+
+/* Estudos: três caminhos de começo (v2.1, 3.1) */
+.caminhos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
+.caminho { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-4); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-xl); box-shadow: var(--shadow-card); }
+.caminho h2 { margin: 0; font-size: var(--text-h3-size); line-height: var(--text-h3-line); }
+.caminho p { margin: 0; flex: 1; }
+.caminho-destaque { border: 2px solid var(--accent); }
+.caminhos-compactos .caminho { padding: var(--space-3); gap: var(--space-1); }
+.caminhos-abre { display: none; }
+.caminho-erro:not(:empty) { margin-bottom: var(--space-3); }
+.seus-estudos { margin: 0 0 var(--space-3); font-size: var(--text-h3-size); line-height: var(--text-h3-line); }
+@media (max-width: 859px) {
+  .caminhos { grid-template-columns: minmax(0, 1fr); }
+  .caminho .btn { align-self: stretch; }
+  .caminhos-abre { display: inline-flex; width: 100%; justify-content: center; margin-bottom: var(--space-3); }
+  .caminhos-area:not(.aberta) .caminhos-compactos { display: none; }
+}
+
+/* Revisão visual da v2.1, etapa 3 (#749) */
+.nav-cel .menu-nota { margin: 0; }
+.sem-quebra { white-space: nowrap; }
+.seg-marca { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 50%; background: var(--surface); }
+.seg-marca .marca-cen { margin: 0; }
+[data-aviso-periodo] .faixa-texto { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); flex: 1; }
+[data-aviso-periodo] .faixa-texto > * { margin: 0; }
+[data-aviso-periodo] .faixa-texto p { flex: 1 1 18rem; }
+@media (max-width: 599px) {
+  .comparacao dl { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .comparacao dd { text-align: left; margin-bottom: var(--space-2); }
+}
+#barra #razao-nova-proposta { order: 10; flex-basis: 100%; }
+/* R$ bilhão a 360 px: o número do destaque encolhe com a tela em vez de sair do bloco */
+@media (max-width: 599px) { html:not(.modo-reuniao) .hero .hero-resposta .hero-numero { font-size: min(1.75rem, 6.8vw); } }
+
+/* ---- ajuda curta "?" e glossário (v2.1, CA-7; especificação, seção 4) */
+:root { --size-ajuda-largura: 320px; }
+.ajuda { display: inline-block; vertical-align: middle; }
+.ajuda-botao { display: inline-grid; place-items: center; width: var(--size-touch); height: var(--size-touch); margin: -10px -6px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.ajuda-botao span { display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); color: var(--accent); font: 700 12px/1 var(--font-base); }
+.ajuda-botao span::before { content: "?"; }
+.ajuda-botao[aria-expanded="true"] span { background: var(--accent); color: var(--on-accent); }
+.balao { position: fixed; z-index: 45; top: 0; left: 0; box-sizing: border-box; width: var(--size-ajuda-largura); overflow-y: auto; padding: var(--space-3); border: var(--border-width) solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); font: 400 var(--text-small-size) / var(--text-small-line) var(--font-base); text-align: left; letter-spacing: normal; text-transform: none; white-space: normal; cursor: auto; }
+.balao[hidden] { display: none; }
+.balao strong { display: block; margin: 0 0 var(--space-1); font-size: inherit; line-height: inherit; color: var(--ink); }
+.titulo-ajuda { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.titulo-ajuda > :first-child { min-width: 0; }
+.secao-cab .titulo-ajuda { margin: 0; }
+/* no rótulo, o "?" tem a sua própria linha de 44 px: o alvo não passa por cima do campo */
+.rotulo-ajuda { display: flex; align-items: center; gap: var(--space-2); min-height: var(--size-touch); margin-top: calc(-1 * var(--space-2)); }
+.etiqueta .ajuda-botao, .aviso-migracao .ajuda-botao { margin-block: -14px; } /* o "?" não aumenta a altura da linha */
+.rotulo-ajuda label { min-width: 0; }
+.rotulo-ajuda .ajuda-botao { margin-block: 0; }
+/* os campos vizinhos ganham a mesma altura de rótulo, para as entradas ficarem alinhadas */
+.grade:has(.rotulo-ajuda) .campo > label { display: flex; align-items: center; min-height: var(--size-touch); margin-top: calc(-1 * var(--space-2)); }
+.hero .ajuda-botao[aria-expanded="true"] span { border-color: var(--surface); background: var(--accent-dark); color: var(--on-accent); }
+.comparacao dt:has(.ajuda) { display: flex; align-items: center; gap: var(--space-2); min-height: var(--size-touch); }
+.comparacao dt .ajuda-botao { margin-block: 0; }
+.comparacao dl:has(.ajuda) { align-items: center; }
+.titulo-ajuda:has(> .abas-seg) { margin-bottom: var(--space-3); }
+.titulo-ajuda > .abas-seg { margin-bottom: 0; }
+/* no bloco do destaque, as regras de texto do bloco não valem para o "?" nem para o balão */
+.hero-mini .ajuda-botao span { display: grid; color: var(--accent); }
+.hero-mini span.balao { display: block; color: var(--ink); font-size: var(--text-small-size); }
+.hero-mini span.balao[hidden] { display: none; }
+.hero-mini .balao strong { font-size: inherit; line-height: inherit; }
+.glossario { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); margin: 0; }
+.glossario > div { padding-bottom: var(--space-2); border-bottom: var(--border-width) solid var(--line); }
+.glossario dt { font-weight: 700; }
+.glossario dd { margin: 0; font-size: var(--text-small-size); }
+@media (max-width: 859px) { .glossario { grid-template-columns: minmax(0, 1fr); } }
+@media print { .ajuda { display: none !important; } }
+
+/* ---- diálogo "Nova carreira" (CA-8) */
+.opcoes-comeco { margin: 0 0 var(--space-3); padding: 0; border: 0; }
+.opcoes-comeco legend { padding: 0; font-weight: 600; }
+.opcoes-comeco label { display: flex; align-items: center; gap: var(--space-2); min-height: var(--size-touch); cursor: pointer; }
+.opcoes-comeco input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.opcoes-comeco .campo, .opcoes-comeco > p { margin: 0 0 var(--space-2) calc(20px + var(--space-2)); }
+
+/* ---- v2.1.0, etapa 5 (#749): correções do QA das telas */
+/* tabela-resumo em cartão estreito (tablet, notebook com zoom): vira lista, como no celular, sem rolagem horizontal da página */
+:is(.cartao-v2, .reuniao-tabela):has(> .tabela-resumo) { container: resumo / inline-size; }
+@container resumo (max-width: 799px) {
+  .tabela-resumo thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tabela-resumo, .tabela-resumo tbody, .tabela-resumo tfoot, .tabela-resumo tr, .tabela-resumo th, .tabela-resumo td { display: block; width: 100%; box-sizing: border-box; }
+  .tabela-resumo tr { margin-bottom: var(--space-2); padding: var(--space-1) 0; border: var(--border-width) solid var(--line); border-radius: var(--radius-md); }
+  .tabela-resumo th, .tabela-resumo td { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-3); border: 0; text-align: right; }
+  .tabela-resumo th[scope="row"] { font-weight: 700; }
+  .tabela-resumo td::before, .tabela-resumo th[scope="row"]::before { content: attr(data-rotulo); color: var(--text-muted); font-weight: 400; text-align: left; flex: none; }
+  .tabela-resumo tfoot tr.total { background: var(--accent-tint); }
+  .tabela-resumo tfoot tr.total th, .tabela-resumo tfoot tr.total td { background: transparent; }
+}
+/* foco nunca coberto pelas barras fixas (WCAG 2.4.11). :where deixa a reserva da faixa de impacto, mais específica, valer */
+@media (max-width: 859px) {
+  html:where(:has(#nav-cel:not([hidden]))) { scroll-padding-bottom: calc(var(--size-nav-bottom) + env(safe-area-inset-bottom) + var(--space-3)); }
+}
+@media (min-width: 860px) {
+  .com-estudo .trilha a, .com-estudo #tela :is(a, button:not(.indice-item), input, select, textarea, summary) { scroll-margin-top: calc(var(--altura-barra, var(--size-barra)) + var(--space-3)); }
+  .com-estudo.com-faixa .trilha a, .com-estudo.com-faixa #tela :is(a, button:not(.indice-item), input, select, textarea, summary) { scroll-margin-top: calc(var(--size-faixa) + var(--altura-barra, var(--size-barra)) + var(--space-3)); }
+}
+@media (min-width: 860px) {
+  .carr .secao-carr { scroll-margin-top: calc(var(--altura-barra, var(--size-barra)) + var(--space-3)); }
+  .com-faixa .carr .secao-carr { scroll-margin-top: calc(var(--size-faixa) + var(--altura-barra, var(--size-barra)) + var(--space-3)); }
+}
+@media (min-width: 1100px) {
+  .carr .indice { top: calc(var(--altura-barra, var(--size-barra)) + var(--space-4)); max-height: calc(100vh - var(--altura-barra, var(--size-barra)) - var(--size-faixa-impacto) - var(--space-6) - var(--space-6)); }
+  .com-faixa .carr .indice { top: calc(var(--size-faixa) + var(--altura-barra, var(--size-barra)) + var(--space-4)); max-height: calc(100vh - var(--size-faixa) - var(--altura-barra, var(--size-barra)) - var(--size-faixa-impacto) - var(--space-6) - var(--space-6)); }
+}
+@media (max-width: 859px) { .hero .hero-editar { display: none; } } /* o celular não edita */
+.hero .hero-acao { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.hero .hero-editar { max-width: 100%; overflow-wrap: anywhere; }
+/* nomes longos sem espaço (até 80 caracteres) quebram em vez de alargar a página */
+.item-carreira, .item-carreira .campo, .campo-caixa-linha { min-width: 0; max-width: 100%; }
+.item-carreira label, .campo-caixa-linha label, .arquivo-titulo, .grupos-premissas :is(h3, dt, dd) { overflow-wrap: anywhere; min-width: 0; }
+.grupos-premissas { grid-template-columns: minmax(0, 1fr); }
+.grupo-premissas, .grupo-carreiras .campo { min-width: 0; }
+/* a trilha fica só para leitor de tela; ao receber o foco do teclado ela aparece, como o "Ir para o conteúdo" */
+.trilha:focus-within { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }

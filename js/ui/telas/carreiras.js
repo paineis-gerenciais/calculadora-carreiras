@@ -5,6 +5,7 @@
 // Abaixo de 860 px a página é só de leitura (campos desabilitados, com o aviso "Edite pelo computador"; spec D10).
 import { LIMITES } from '../../motor/constantes.js';
 import { mesValido } from '../../motor/numero.js';
+import { ajuda, campoComAjuda, comAjuda } from '../ajuda.js';
 import { mostrarAvisoPendente } from '../avisos.js';
 import {
   acoes, botao, campo, comoCartoes, confirmar, abrirDialogo, faixa, Formulario, nomeDoCaminho, razao, selo, semCaminho, subsecao, tabela,
@@ -16,11 +17,15 @@ import { aplicarLeitura } from '../leitura.js';
 import { textoColunasFaltantes } from '../importacao.js';
 import { campoParaDecimal, decimalParaCampo, reais } from '../formatar.js';
 import {
-  MAX_PROPOSTAS, ajustarRegras, cargasDaCarreira, carreiraNova, cenarioDuplicado, idsDeTrilhasDaCarreira, lerRotulos, somarMeses, tabelaDaVersao, tabelaDe,
+  MAX_PROPOSTAS, ajustarRegras, cargasDaCarreira, carreiraCopiada, carreiraNova, cenarioDuplicado, notasComAConferir, idsDeTrilhasDaCarreira, lerRotulos, somarMeses, tabelaDaVersao, tabelaDe,
   tabelasDaVersaoUi, versaoDuplicada,
 } from '../modelo.js';
-import { assinarSelecao, avisarSelecao, normalizarSelecao, sel } from '../selecao.js';
+import { assinarSelecao, avisarSelecao, escolher, escolherAmbos, escolherCadastro, escolherCarreira, normalizarSelecao, sel } from '../selecao.js';
+import { podeEditar } from '../perfil.js';
+import { lerEstudo } from '../../motor/formato.js';
+import { carregarModelo, modeloPorId } from '../modelos.js';
 import { campoModelo } from './campos-modelo.js';
+import { marcaCenario } from './resultado-v2.js';
 import { painelCargas } from './carreiras-cargas.js';
 import { painelVpni, painelSuspensoes } from './carreiras-etapa3.js';
 import { painelMovimentacao } from './carreiras-etapa6.js';
@@ -29,12 +34,9 @@ import { faixaImpacto } from './carreiras-impacto.js';
 import { painelParcelas, painelTrilhas } from './carreiras-regras.js';
 import { painelTabela } from './carreiras-tabela.js';
 
-/** Seleciona carreira e cenário antes de abrir a tela (ex.: depois de duplicar um cenário na projeção). `secao`: seção a mostrar. */
+/** Seleciona carreira e cenário do cadastro antes de abrir a tela. `secao`: seção a mostrar. */
 export function selecionarCenario(a, b, secao = 'estrutura') {
-  normalizarSelecao();
-  Object.assign(sel, { a, b, versao: 0, carga: 0, aba: secao });
-  normalizarSelecao();
-  avisarSelecao();
+  escolherCadastro(a, b, secao);
 }
 
 /** Seleção ligada ao caminho de um erro: { a, b, secao } ou null (erro da base ou de algo que a tela não edita). */
@@ -46,6 +48,8 @@ export function destinoDoCaminho(caminho) {
 }
 
 const ESTADO_SELO = { pronto: (t) => selo(t, 'ok'), falta: (t) => selo(t, 'aviso'), opcional: (t) => selo(t, 'neutro'), erro: (t) => selo(t, 'erro') };
+/** Termo com "?" ao lado do título de cada seção (um por termo na tela). */
+const AJUDA_DA_SECAO = { estrutura: 'eixo', trilhas: 'trilha', parcelas: 'parcela', revisao: 'revisao', vpni: 'vpni', suspensoes: 'suspensao', eventos: 'eventos' };
 const ICONE_IX = { pronto: '✔', falta: '▲', opcional: '○', erro: '✖' };
 
 export function telaCarreiras(container) {
@@ -88,7 +92,7 @@ export function telaCarreiras(container) {
     esvaziar(colunasNo);
     const faltam = textoColunasFaltantes(carreira());
     if (faltam) {
-      colunasNo.append(faixa('aviso', criar('strong', {}, 'A base gravada precisa ser importada de novo.'), ' ', faltam, ' ', linkRota('Ir para Base', '#/base')));
+      colunasNo.append(faixa('aviso', criar('strong', {}, 'A base gravada precisa ser importada de novo.'), ' ', faltam, ' ', linkRota('Ir para Base de servidores', '#/base')));
     }
     const est = estadoDasSecoes(estado.estudo, sel.a, sel.b, estado.validacao.erros);
     for (const s of SECOES) {
@@ -109,16 +113,13 @@ export function telaCarreiras(container) {
     if (!sc) return;
     sc.no.scrollIntoView({ block: 'start' });
     sc.titulo.focus({ preventScroll: true });
-    for (const x of Object.values(secoes)) x.ix.setAttribute('aria-current', x === sc ? 'true' : 'false');
+    for (const x of Object.values(secoes)) x.ix?.setAttribute('aria-current', x === sc ? 'true' : 'false');
   };
   const irPara = (caminho) => {
     const d = destinoDoCaminho(caminho);
     if (!d) return;
     const mudou = (d.a !== undefined && d.a !== sel.a) || (d.b !== undefined && d.b !== sel.b);
-    if (mudou) {
-      sel.a = d.a ?? sel.a; sel.b = d.b ?? sel.b; sel.versao = 0; sel.carga = 0;
-      avisarSelecao();
-    }
+    if (mudou) escolher(d.a ?? sel.a, d.b ?? sel.b);
     irParaSecao(d.secao);
     setTimeout(() => { for (const sc of Object.values(secoes)) sc.form.focar(caminho); }, 0);
   };
@@ -132,7 +133,7 @@ export function telaCarreiras(container) {
       const texto = `${nomeDoCaminho(e.caminho)}: ${semCaminho(e.mensagem)}`;
       const eBase = /\.base(\.|\[|$)/.test(e.caminho);
       return criar('li', {}, destinoDoCaminho(e.caminho) ? botao(texto, { variante: 'link', aoClicar: () => irPara(e.caminho) })
-        : eBase ? [texto, ' ', linkRota('Ir para Base', '#/base')] : texto);
+        : eBase ? [texto, ' ', linkRota('Ir para Base de servidores', '#/base')] : texto);
     });
     resumoNo.append(criar('div', { class: 'faixa faixa-erro', role: 'alert' },
       criar('span', { 'aria-hidden': 'true' }, '✖'),
@@ -148,7 +149,7 @@ export function telaCarreiras(container) {
     const selCar = campo({
       rotulo: 'Carreira', tipo: 'selecao', valor: String(sel.a), classe: 'campo-curto campo-leitura-ok',
       opcoes: cs.map((c, i) => ({ valor: String(i), texto: c.nome })),
-      aoMudar: (v) => { Object.assign(sel, { a: Number(v), b: 0, versao: 0, carga: 0 }); avisarSelecao(); },
+      aoMudar: (v) => { escolherCarreira(Number(v)); },
     });
     const cens = carreira().cenarios;
     const nProp = cens.filter((c) => c.papel === 'proposta').length;
@@ -166,8 +167,7 @@ export function telaCarreiras(container) {
         if (!ok) return;
         const id = carreira().id;
         editar((e) => { e.carreiras.splice(sel.a, 1); }, { removerCarreira: id });
-        Object.assign(sel, { a: 0, b: 0, versao: 0, carga: 0 });
-        avisarSelecao();
+        escolherCarreira(0);
       },
     });
     const bDup = botao('Duplicar cenário', { grava: true,
@@ -176,8 +176,7 @@ export function telaCarreiras(container) {
         const novo = cenarioDuplicado(estado.estudo, carreira(), cenario().id);
         if (!novo) return;
         editar((e) => { e.carreiras[sel.a].cenarios.push(novo); });
-        Object.assign(sel, { b: carreira().cenarios.length - 1, versao: 0, carga: 0 });
-        avisarSelecao();
+        escolherAmbos(sel.a, carreira().cenarios.length - 1);
       },
     });
     const bExcCen = botao('Excluir cenário', { grava: true,
@@ -186,8 +185,7 @@ export function telaCarreiras(container) {
         const ok = await confirmar({ titulo: 'Excluir cenário', texto: `Excluir o cenário "${cenario().nome}"?`, confirmar: 'Excluir cenário', perigo: true });
         if (!ok) return;
         editar((e) => { e.carreiras[sel.a].cenarios.splice(sel.b, 1); });
-        Object.assign(sel, { b: 0, versao: 0, carga: 0 });
-        avisarSelecao();
+        escolher(sel.a, carreira().cenarios.findIndex((c) => c.papel === 'atual'));
       },
     });
     // Topo enxuto: carreira, "Nova carreira" (primário) e as ações menos usadas num menu "Mais ações".
@@ -206,17 +204,62 @@ export function telaCarreiras(container) {
     selCar.no.classList.add('campo-carreira-topo');
     topo.append(criar('div', { class: 'topo-carreira' }, selCar.no, bNova, menuAcoes));
     if (cenario().papel === 'atual') {
-      topo.append(criar('p', { class: 'nota-atual small' }, criar('strong', {}, 'Cenário atual: '), 'a mudança vale para todas as propostas. Para testar uma ideia sem mexer nele, use "+ Nova proposta".'));
+      // Ir para a proposta não grava nada: o botão vale também no celular e para o Leitor (data-consulta).
+      const irPara = cens.map((c, i) => ({ c, i })).filter((x) => x.c.papel === 'proposta').map(({ c, i }) => botao(`${podeEditar() ? 'Editar' : 'Ver'} a ${c.nome}`, {
+        atributos: { 'data-consulta': '', 'data-editar-proposta': String(i) },
+        aoClicar: () => { escolher(sel.a, i); document.querySelector('.carr-corpo #s-proposta input:not(:disabled)')?.focus(); },
+      }));
+      topo.append(criar('div', { class: 'faixa faixa-info nota-atual' },
+        criar('p', {}, criar('strong', {}, 'Você está no cenário atual. '), 'Cada proposta segue estas regras até a vigência dela; depois, usa regras próprias, que não mudam junto.',
+          nProp ? null : ' Para testar uma ideia sem mexer nele, use "+ Nova proposta".'),
+        irPara.length ? criar('div', { class: 'nota-atual-acoes' }, irPara) : null));
     }
   };
 
+  // Nova carreira (CA-8): em branco, cópia de uma carreira do estudo ou do modelo, sempre só com as regras do cenário atual.
   const dialogoNovaCarreira = () => {
+    const cs = estado.estudo.carreiras;
+    const modelo = modeloPorId('taubate-magisterio');
     const nome = campo({ rotulo: 'Nome da carreira', maxlength: 80, ajuda: 'Igual ao valor da coluna "carreira" da planilha da base.' });
+    const opcao = (valor, texto, detalhe, marcada) => criar('label', {},
+      criar('input', { type: 'radio', name: 'comeco', value: valor, checked: marcada }), criar('span', {}, texto, detalhe ? criar('span', { class: 'small muted' }, ` ${detalhe}`) : null));
+    const origem = campo({
+      rotulo: 'Carreira a copiar', tipo: 'selecao', valor: String(sel.a), classe: 'campo-origem',
+      opcoes: cs.map((c, i) => ({ valor: String(i), texto: c.nome })),
+    });
+    origem.no.hidden = true;
+    const comeco = criar('fieldset', { class: 'opcoes-comeco' }, criar('legend', {}, 'Começar por'),
+      opcao('branco', 'Carreira em branco', null, true),
+      opcao('copia', 'Copiar uma carreira deste estudo', cs.length === 1 ? `(${cs[0].nome})` : null),
+      origem.no,
+      opcao('modelo', 'Copiar do modelo', `(${modelo.titulo.replace(' (modelo)', '')}, ${modelo.selo})`));
+    const escolhido = () => comeco.querySelector('input:checked').value;
+    const notaModelo = criar('span', { id: 'nota-modelo', hidden: true }, ' As notas do estudo ganham uma linha "a conferir", que leva o aviso ao Excel e ao PowerPoint.');
+    const notaCopia = criar('p', { class: 'small', id: 'nota-copia', hidden: true },
+      'A cópia leva as regras do cenário atual. ', criar('strong', {}, 'Não leva a base de servidores'),
+      ', as propostas nem quem entra e quem sai. As premissas do estudo, como a revisão geral, continuam as deste estudo.', notaModelo);
+    comeco.addEventListener('change', () => {
+      origem.no.hidden = escolhido() !== 'copia' || cs.length < 2;
+      notaCopia.hidden = escolhido() === 'branco';
+      notaModelo.hidden = escolhido() !== 'modelo';
+    });
+    const falha = criar('div', { class: 'dialogo-msg' });
+
+    /** A carreira pronta para entrar no estudo, ou null (com o motivo no diálogo). */
+    const montar = async (n) => {
+      if (escolhido() === 'branco') return carreiraNova(n, estado.estudo.estudo.mes_posicao);
+      if (escolhido() === 'copia') return carreiraCopiada(estado.estudo.carreiras[Number(origem.entrada.value)], n);
+      const r = await carregarModelo(modelo.id);
+      const lido = r.ok ? lerEstudo(r.texto) : r;
+      if (!lido.ok) { falha.append(faixa('erro', r.ok ? 'O arquivo do modelo não passou na validação.' : r.mensagem)); return null; }
+      return carreiraCopiada(lido.estudo.carreiras[0], n);
+    };
+
     const dlg = abrirDialogo({
-      titulo: 'Nova carreira', corpo: nome.no,
+      titulo: 'Nova carreira', corpo: criar('div', {}, comeco, nome.no, notaCopia, falha),
       acoes: [{ texto: 'Cancelar' }, {
-        texto: 'Criar carreira', variante: 'prim', manter: true,
-        aoClicar: (fechar) => {
+        texto: 'Criar carreira', variante: 'prim', manter: true, desabilitado: true,
+        aoClicar: async (fechar, b) => {
           const n = nome.entrada.value.trim();
           const existe = estado.estudo.carreiras.some((c) => c.nome === n);
           if (!n || n.length > LIMITES.nome || existe || /^[=+\-@\t]/.test(n)) {
@@ -224,25 +267,35 @@ export function telaCarreiras(container) {
             nome.entrada.focus();
             return false;
           }
-          editar((e) => { e.carreiras.push(carreiraNova(n, e.estudo.mes_posicao)); });
-          Object.assign(sel, { a: estado.estudo.carreiras.length - 1, b: 0, versao: 0, carga: 0 });
+          if (estado.estudo.carreiras.length >= LIMITES.carreiras) { nome.definirErro(`O estudo já tem o máximo de ${LIMITES.carreiras} carreiras.`); return false; }
+          esvaziar(falha);
+          const notas = escolhido() === 'modelo' ? notasComAConferir(estado.estudo.estudo.notas, n) : undefined;
+          if (notas === null) { falha.append(faixa('erro', 'As notas do estudo estão cheias, e a cópia do modelo precisa acrescentar o aviso "a conferir". Abra espaço nas notas (Editar parâmetros, em Cenários) e tente de novo.')); return false; }
+          b.disabled = true;
+          const nova = await montar(n);
+          b.disabled = false;
+          if (!nova || !b.isConnected || !b.closest('dialog').open) return false; // cancelado enquanto lia o modelo
+          editar((e) => { e.carreiras.push(nova); if (notas !== undefined) e.estudo.notas = notas; });
           fechar();
-          avisarSelecao();
+          escolherCarreira(estado.estudo.carreiras.length - 1);
           // QA B2: o foco vai ao primeiro campo da seção Estrutura da carreira nova, não a um campo qualquer.
           secoes.estrutura?.corpo.querySelector('input:not(:disabled), textarea:not(:disabled)')?.focus();
           return undefined;
         },
       }],
     });
+    const criarBotao = dlg.rodape.querySelector('.btn-prim');
+    nome.entrada.addEventListener('input', () => { criarBotao.disabled = !nome.entrada.value.trim(); nome.definirErro(null); });
     // Enter no campo do nome cria a carreira (um clique a menos).
     nome.entrada.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); dlg.rodape.querySelector('.btn-prim')?.click(); }
+      if (e.key === 'Enter') { e.preventDefault(); criarBotao.click(); }
     });
     nome.entrada.focus();
   };
 
   // ------------------------------------------------------------- seções
   const paineis = {
+    proposta: (p, amb) => painelProposta(p, amb),
     estrutura: (p, amb) => painelEstrutura(p, amb),
     tabela: (p, amb) => {
       if (ehValorDeExemplo(regras())) {
@@ -262,6 +315,7 @@ export function telaCarreiras(container) {
   };
   /** O que, fora da própria seção, muda o desenho dela: se mudar, a seção se redesenha (sem tirar o foco de quem está digitando). */
   const assinaturas = {
+    proposta: () => JSON.stringify([regras().eixos.map((x) => [x.nome, x.rotulos]), cenario().enquadramento?.tipo]),
     estrutura: () => JSON.stringify(cenario().regras.eixos.map((x) => x.nome)),
     tabela: () => JSON.stringify([regras().eixos, cargasDaCarreira(carreira()), regras().versoes.map((v) => v.inicio_vigencia)]),
     trilhas: () => JSON.stringify([regras().eixos.map((e) => e.nome), regras().trilhas.map((t) => [t.id, t.eixo])]),
@@ -298,12 +352,20 @@ export function telaCarreiras(container) {
     esvaziar(indiceNo);
     esvaziar(secoesNo);
     secoes = {};
+    // Proposta: quando começa, antes de "1. Estrutura" (CA-11). Não entra no índice.
+    if (cenario().papel === 'proposta') {
+      const titulo = criar('h2', { id: 'h-proposta', tabindex: '-1' }, marcaCenario(sel.b), 'Esta proposta: quando começa');
+      const corpo = criar('div', { class: 'secao-corpo' });
+      const no = criar('section', { class: 'cartao proposta-vig', id: 's-proposta', 'aria-labelledby': 'h-proposta', 'data-secao': 'proposta' }, titulo, corpo);
+      secoesNo.append(no);
+      secoes.proposta = { no, titulo, corpo, form: new Formulario(), sig: '' };
+    }
     for (const s of SECOES) {
       const titulo = criar('h2', { id: `h-${s.id}`, tabindex: '-1' }, s.titulo);
       const chip = criar('span', { class: 'secao-estado' });
       const corpo = criar('div', { class: 'secao-corpo' });
       const no = criar('section', { class: 'cartao secao-carr', id: `s-${s.id}`, 'aria-labelledby': `h-${s.id}`, 'data-secao': s.id },
-        criar('div', { class: 'secao-cab' }, titulo, chip), corpo);
+        criar('div', { class: 'secao-cab' }, AJUDA_DA_SECAO[s.id] ? criar('div', { class: 'titulo-ajuda' }, titulo, ajuda(AJUDA_DA_SECAO[s.id])) : titulo, chip), corpo);
       const ixEstado = criar('span', { class: 'ix-estado' });
       const ix = criar('button', { type: 'button', class: 'indice-item', 'aria-current': 'false', 'data-ir': s.id }, criar('span', { class: 'ix-rotulo' }, s.titulo.replace(/^\d+\.\s*/, '')), ixEstado);
       ix.addEventListener('click', () => irParaSecao(s.id));
@@ -313,14 +375,16 @@ export function telaCarreiras(container) {
     }
   };
 
+  let cenarioDesenhado = null;
   const desenharTudo = () => {
     normalizarSelecao();
+    cenarioDesenhado = cenario().id;
     desenharTopo();
     esvaziar(avisosNo);
     anexar(avisosNo,
       criar('div', { class: 'aviso-cel' }, faixa('info', criar('strong', {}, 'Edite pelo computador.'), ' No celular esta tela é só de leitura. Nada se perde.')));
     montarSecoes();
-    for (const s of SECOES) desenharSecao(s.id);
+    for (const id of Object.keys(secoes)) desenharSecao(id);
     aplicarLeitura(topo, mq.matches);
     atualizarErros();
   };
@@ -339,12 +403,12 @@ export function telaCarreiras(container) {
 
   const parar = assinar((tipo) => {
     if (tipo !== 'estudo') return;
+    // o cenário em tela foi excluído (a seleção já voltou ao atual): as seções antigas não valem mais
+    if (cenario().id !== cenarioDesenhado) { desenharTudo(); return; }
     atualizarErros();
-    for (const s of SECOES) {
-      const sc = secoes[s.id];
-      if (!sc || sc.corpo.contains(document.activeElement)) continue;
-      const nova = assinaturas[s.id]();
-      if (nova !== sc.sig) { desenharSecao(s.id); atualizarErros(); }
+    for (const [id, sc] of Object.entries(secoes)) {
+      if (sc.corpo.contains(document.activeElement)) continue;
+      if (assinaturas[id]() !== sc.sig) { desenharSecao(id); atualizarErros(); }
     }
   });
   const pararImpacto = faixaImpacto(impactoNo);
@@ -359,7 +423,6 @@ function painelEstrutura(p, amb) {
   const base = amb.P();
   const cen = amb.cenario();
   const car = amb.carreira();
-  const proposta = cen.papel === 'proposta';
 
   const nomeCar = campoModelo(amb, `carreiras[${a}].nome`, {
     rotulo: 'Nome da carreira', maxlength: 80, ler: () => car.nome, escrever: (e, v) => { e.carreiras[a].nome = v.trim(); },
@@ -369,8 +432,6 @@ function painelEstrutura(p, amb) {
     rotulo: 'Nome do cenário', maxlength: 80, ler: () => cen.nome, escrever: (e, v) => { e.carreiras[a].cenarios[b].nome = v.trim(); },
   });
   p.append(subsecao('Identificação', criar('div', { class: 'grade g2' }, nomeCar.no, nomeCen.no)));
-
-  if (proposta) p.append(blocoProposta(amb, base, a, b));
 
   const eixosSec = subsecao('Eixos e posições');
   const grade = criar('div', { class: 'grade g2' });
@@ -402,9 +463,12 @@ function painelEstrutura(p, amb) {
   painelCargas(p, amb);
 }
 
-function blocoProposta(amb, base, a, b) {
+/** Conteúdo do cartão "Esta proposta: quando começa": vigência, enquadramento (e o avançado, recolhido) e inativos. */
+function painelProposta(sec, amb) {
+  const a = amb.sel.a;
+  const b = amb.sel.b;
+  const base = amb.P();
   const cen = amb.cenario();
-  const sec = subsecao('Esta proposta: vigência e enquadramento');
   const vig = campoModelo(amb, `${base}.inicio_vigencia`, {
     rotulo: 'Início da vigência (AAAA-MM)', ler: () => cen.inicio_vigencia, escrever: (e, v) => { e.carreiras[a].cenarios[b].inicio_vigencia = v.trim(); },
     ajuda: 'Mês em que o enquadramento ocorre e a proposta passa a valer; posterior ao mês da posição da base.',
@@ -446,11 +510,12 @@ function blocoProposta(amb, base, a, b) {
   }
   amb.formulario.adicionar(`${base}.enquadramento.tipo`, tipo);
   amb.formulario.adicionar(`${base}.enquadramento`, tipo);
+  campoComAjuda(vig, 'vigencia');
+  campoComAjuda(tipo, 'enquadramento');
   sec.append(criar('div', { class: 'grade g2' }, vig.no, tipo.no), confirmaTroca);
   if (cen.enquadramento.tipo === 'depara') sec.append(editorDepara(amb, a, b, base));
   sec.append(painelEnquadramentoAvancado(amb, a, b, base));
   sec.append(opcaoInativosAcompanham(amb, a, b, cen));
-  return sec;
 }
 
 /** "Inativos com paridade acompanham a proposta" (#15, regras de população 6.1 e 20.1): padrão sim; ausente no JSON vale sim. */
@@ -461,9 +526,11 @@ function opcaoInativosAcompanham(amb, a, b, cen) {
     aoMudar: (v) => amb.mudar((e) => { const x = e.carreiras[a].cenarios[b]; if (v) delete x.inativos_acompanham; else x.inativos_acompanham = false; }),
   });
   c.entrada.setAttribute('data-inativos-acompanham', '');
-  return subsecao('Inativos e pensionistas nesta proposta', c.no, criar('p', { class: 'small' },
+  const sub = subsecao('Inativos e pensionistas nesta proposta', c.no, criar('p', { class: 'small' },
     'Marcado: aposentados e pensionistas com paridade recebem o enquadramento e a tabela da proposta (EC 41/2003, art. 7º) ', selo('a conferir', 'aviso'),
     '. Desmarque se a proposta alcança só os ingressantes: os inativos seguem a tabela atual e o impacto deles é zero. A validação jurídica é do órgão.'));
+  comAjuda(sub.querySelector('h3'), 'paridade');
+  return sub;
 }
 
 /** Mapa de-para inicial: mesma posição quando o rótulo existe na proposta; senão a primeira. */

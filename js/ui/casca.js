@@ -2,12 +2,14 @@
 // Dados só entram no DOM por textContent (ver dom.js). As telas são funções registradas por id (ver main.js).
 import { criar, esvaziar, linkRota } from './dom.js';
 import { icone } from './icones.js';
-import { GRUPOS_MENU, NAV_CELULAR, ROTA_PADRAO, TELAS, resolverRota, rotuloMenu, telasDoMenu, trilhaDe } from './rotas.js';
-import { seloTipo, vazio } from './componentes.js';
+import { GRUPOS_MENU, NAV_CELULAR, ROTA_PADRAO, TELAS, resolverRota, telasDoMenu, trilhaDe } from './rotas.js';
+import { marcaDeFalta, seloTipo, vazio } from './componentes.js';
+import { marcasDeFalta } from './completude.js';
 import { abrirJanelaExportar } from './janela-exportar.js';
 import { definirReuniao, emReuniao } from './reuniao.js';
 import { assinar, estado, estudoAberto, nomeDoEstudo, tipoDeDados } from './estado.js';
 import { sairDaConta } from './acesso.js';
+import { definirTela } from './selecao.js';
 import { ARQUIVOS_LOGO_PADRAO, criarImagemLogo, listaDeLogos, resolverLogos } from './logos-site.js';
 import { TELAS_COM_FAIXA_CONSULTA, TELAS_SOMENTE_LEITURA, faixaConsulta, vigiarLeitor } from './modo-leitor.js';
 import { nomeDoPerfil, perfilAtual, podeVerHistorico, rotuloAtual } from './perfil.js';
@@ -55,6 +57,7 @@ function ligarLogosDoEstudo(raiz) {
     }
   };
   assinar((tipo) => { if (tipo === 'estudo') aplicar(); });
+  globalThis.window?.addEventListener('logos-atualizados', aplicar);
 }
 
 /** "Ir para o conteúdo": foca o conteúdo sem mudar o hash (o hash é a rota; "#conteudo" não é uma tela). */
@@ -69,22 +72,23 @@ function configurarPular(raiz) {
 /** Item do menu lateral: ícone, texto e (se faltar algo) uma nota. */
 function itemMenu(tela) {
   const a = linkRota('', `#/${tela.id}`, { 'data-rota': tela.id, class: 'item' });
-  a.append(icone(tela.icone), criar('span', { class: 'item-texto' }, rotuloMenu(tela)));
+  a.append(icone(tela.icone), criar('span', { class: 'item-texto' }, tela.titulo));
   return a;
 }
 
-/** Monta o menu lateral (Estudos, Consultar, Cadastro, Método) e a barra inferior do celular (Painel, Cenários, Análises, Mais). */
+/** Monta o menu lateral (Estudos, Ver resultados, Cadastrar, Entender o cálculo) e a barra inferior do celular (Painel, Cenários, Análises, Mais). */
 function construirMenus(raiz) {
   const lista = raiz.getElementById('menu-lista');
   esvaziar(lista);
   const estudos = linkRota('', '#/estudos', { 'data-rota': 'estudos', class: 'item item-estudos' });
   estudos.append(icone('voltar'), criar('span', { class: 'item-texto' }, 'Estudos'));
   lista.append(estudos, criar('p', { class: 'menu-estudo', id: 'menu-estudo', hidden: true }));
-  for (const g of GRUPOS_MENU) {
+  GRUPOS_MENU.forEach((g, i) => {
+    const id = `grupo-menu-${i + 1}`;
     lista.append(criar('div', { class: 'grupo-menu', 'data-grupo': g, hidden: true },
-      criar('p', { class: 'grupo', id: `grupo-${g.toLowerCase()}` }, g),
-      criar('div', { role: 'group', 'aria-labelledby': `grupo-${g.toLowerCase()}` }, telasDoMenu(g).map(itemMenu))));
-  }
+      criar('p', { class: 'grupo', id }, g),
+      criar('div', { role: 'group', 'aria-labelledby': id }, telasDoMenu(g).map(itemMenu))));
+  });
   // Rodapé do menu (spec 4): Configurações do estudo e, só para o Editor, o Histórico. Sair fica no cabeçalho (sempre à vista).
   lista.append(criar('div', { class: 'menu-rodape grupo-menu', 'data-grupo': 'rodape', hidden: true },
     itemMenu(TELAS.find((t) => t.id === 'configuracoes')),
@@ -112,21 +116,31 @@ function desenharSessao(raiz) {
   no.hidden = false;
 }
 
-/** Mostra os grupos de estudo e a barra inferior só com estudo aberto; marca no menu o que falta (base de servidores). */
+/** Barra inferior do celular: só com estudo aberto e fora de Estudos, que lista vários (o cartão "Continuar" volta ao aberto). */
+function mostrarBarraInferior(raiz, hash = window.location.hash) {
+  raiz.getElementById('nav-cel').hidden = !estudoAberto() || resolverRota(hash)?.id === ROTA_PADRAO;
+}
+
+/** Mostra os grupos de estudo e a barra inferior só com estudo aberto; marca o que falta em Carreiras, Base de servidores e "Mais". */
 function atualizarMenu(raiz) {
   const aberto = estudoAberto();
   for (const g of raiz.querySelectorAll('#menu-lista .grupo-menu')) g.hidden = !aberto;
   const nome = raiz.getElementById('menu-estudo');
   nome.hidden = !aberto;
   nome.textContent = aberto ? nomeDoEstudo() : '';
-  raiz.getElementById('nav-cel').hidden = !aberto;
+  mostrarBarraInferior(raiz);
   raiz.body.classList.toggle('com-estudo', aberto);
-  const link = raiz.querySelector('#menu-lista a[data-rota="base"]');
-  if (!link) return;
-  link.querySelector('.menu-nota')?.remove();
-  if (aberto && estado.estudo.carreiras.some((c) => c.base.linhas.length === 0)) {
-    link.append(criar('span', { class: 'menu-nota' }, 'Falta'));
-  }
+  // Fonte única com o Painel, Carreiras e Base (completude.js)
+  const falta = aberto ? marcasDeFalta(estado.estudo, estado.validacao.erros) : { carreiras: false, base: false };
+  const marcar = (seletor, marcado) => {
+    const link = raiz.querySelector(seletor);
+    if (!link) return;
+    link.querySelector('.menu-nota')?.remove();
+    if (marcado) link.append(marcaDeFalta());
+  };
+  marcar('#menu-lista a[data-rota="carreiras"]', falta.carreiras);
+  marcar('#menu-lista a[data-rota="base"]', falta.base);
+  marcar('#nav-cel a[data-rota="mais"]', falta.carreiras || falta.base);
 }
 
 function desenharTrilha(raiz, tela) {
@@ -175,6 +189,7 @@ export function iniciarCasca(raiz = document, janela = window, { telas = {} } = 
     if (typeof limpeza === 'function') { try { limpeza(); } catch { /* a tela anterior já saiu */ } }
     limpeza = null;
     esvaziar(area);
+    definirTela(tela?.id); // Carreiras e Base usam o cenário do cadastro; as demais, o da consulta
     area.setAttribute('aria-busy', 'true');
     const titulo = tela ? tela.titulo : 'Tela não encontrada';
     const h1 = criar('h1', { class: 'titulo-tela', tabindex: '-1' }, titulo);
@@ -218,6 +233,8 @@ export function iniciarCasca(raiz = document, janela = window, { telas = {} } = 
       janela.history.replaceState(null, '', abrirExportar ? '#/painel' : '#/estudos');
     }
     const tela = resolverRota(janela.location.hash);
+    definirTipoDados(raiz, tela?.id === ROTA_PADRAO ? null : tipoDeDados());
+    mostrarBarraInferior(raiz, janela.location.hash);
     const alvo = tela?.pai ?? tela?.id;
     for (const a of links) {
       if (tela && a.dataset.rota === alvo) a.setAttribute('aria-current', 'page');
@@ -247,14 +264,16 @@ export function iniciarCasca(raiz = document, janela = window, { telas = {} } = 
     return pronto;
   };
 
+  // Em Estudos a tela lista vários estudos: a faixa do estudo aberto não vale ali (especificação v2.1, 3.1).
+  const tipoDaTela = () => (resolverRota(janela.location.hash)?.id === ROTA_PADRAO ? null : tipoDeDados());
   const aoMudarEstudo = (tipo) => {
     if (tipo !== 'estudo') return;
-    definirTipoDados(raiz, tipoDeDados());
+    definirTipoDados(raiz, tipoDaTela());
     atualizarMenu(raiz);
     desenharTrilha(raiz, resolverRota(janela.location.hash));
   };
   assinar(aoMudarEstudo);
-  definirTipoDados(raiz, tipoDeDados());
+  definirTipoDados(raiz, tipoDaTela());
 
   janela.addEventListener('hashchange', mostrar);
   mostrar();

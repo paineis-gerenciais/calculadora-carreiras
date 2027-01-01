@@ -248,7 +248,7 @@ export function textoColunasFaltantes(carreira) {
   return `A base gravada de "${carreira.nome}" não tem ${f.length === 1 ? 'a coluna' : 'as colunas'} ${f.map((x) => x.coluna).join(', ')}, `
     + `que ${mecs.length === 1 ? 'o mecanismo' : 'os mecanismos'} ${mecs.join(' e ')} ${mecs.length === 1 ? 'usa' : 'usam'}. `
     + `Até reimportar, ${efeitos.join('; ')}. `
-    + 'O que fazer: na tela Base, baixe o modelo atualizado, preencha as colunas novas e importe a planilha de novo.';
+    + 'O que fazer: na tela Base de servidores, baixe o modelo atualizado, preencha as colunas novas e importe a planilha de novo.';
 }
 
 /** { colunas, linhas } da base para gravar: as 10 colunas da v1 mais as extras dos mecanismos ligados na carreira. */

@@ -216,14 +216,14 @@ export function telaEvolucao(container, ctx = null, opcoes = {}) {
     const n = res.meses.length;
     const rot = res.posicaoProvavel.map(rotuloPosicao);
     registrarSimulacao({
-      estudo: estado.estudo, edicao: estado.edicao, carreiraNome: car.nome, cenarioNome: entrada.cen.nome, posicao: { eixo1: ev.i1, eixo2: ev.i2 },
+      estudo: estado.estudo, edicao: estado.edicao, carreiraNome: car.nome, cenarioNome: entrada.cen.nome, cenarioIndice: car.cenarios.indexOf(entrada.cen), posicao: { eixo1: ev.i1, eixo2: ev.i2 },
       mesesCumpridos: { eixo1: entrada.mc1, eixo2: entrada.mc2 }, anos: entrada.anos, resultado: res, certo, premissas,
     });
     const graf = criar('div', { class: 'grafico' });
     const area = secao(`${rotValor} mês a mês`, graf,
       criar('p', { class: 'small muted' }, 'Vencimento da tabela da posição, sem parcelas, 13º, 1/3 de férias nem encargos. Cada degrau mostra a posição.'));
     saida.append(area);
-    desenharGrafico(graf, specEvolucao(res, rotValor, estado.estudo.tipo_dados === 'ficticio'))
+    desenharGrafico(graf, specEvolucao(res, rotValor, estado.estudo.tipo_dados === 'ficticio', car.cenarios.indexOf(entrada.cen)))
       .then((g) => { destruirGrafico = g.destruir; });
 
     if (temAtrasoDecimal(res)) {

@@ -27,22 +27,42 @@ export const atrasoTexto = (x) => String(x).replace(".", ",");
 
 /**
  * Moedas de uma carreira: cada par (id da trilha, atraso médio decimal) é uma moeda e é compartilhado pelo cenário atual e pelas
- * propostas. `carr` é o JSON da carreira. Devolve `[{ chave, trilha, mu, a, f }]` na ordem em que aparecem (atual primeiro).
+ * propostas. `carr` é o JSON da carreira. Devolve `[{ chave, trilha, mu, a, f, cenarios }]` na ordem em que aparecem (atual primeiro);
+ * `cenarios` = `[{ id, nome, papel }]` dos cenários que usam a moeda.
  */
 export function moedasDaCarreira(carr) {
   const moedas = [];
-  const vistas = new Set();
+  const vistas = new Map();
   const cenarios = [...carr.cenarios].sort((x, y) => (x.papel === y.papel ? 0 : x.papel === "atual" ? -1 : 1));
   for (const cen of cenarios) {
     for (const t of cen.regras.trilhas) {
       if (!atrasoEhDecimal(t.atraso_efeito_meses)) continue;
       const chave = `${t.id}|${atrasoCentesimos(t.atraso_efeito_meses)}`;
-      if (vistas.has(chave)) continue;
-      vistas.add(chave);
-      moedas.push({ chave, trilha: t.id, mu: t.atraso_efeito_meses, a: atrasoInteiro(t.atraso_efeito_meses), f: atrasoFracao(t.atraso_efeito_meses) });
+      const onde = { id: cen.id, nome: cen.nome, papel: cen.papel };
+      if (vistas.has(chave)) {
+        vistas.get(chave).cenarios.push(onde);
+        continue;
+      }
+      const moeda = { chave, trilha: t.id, mu: t.atraso_efeito_meses, a: atrasoInteiro(t.atraso_efeito_meses), f: atrasoFracao(t.atraso_efeito_meses), cenarios: [onde] };
+      vistas.set(chave, moeda);
+      moedas.push(moeda);
     }
   }
   return moedas;
+}
+
+/**
+ * Nome de cada moeda para exibir: o id da trilha; quando a mesma trilha tem atrasos decimais diferentes (um no cenário atual e outro
+ * numa proposta), o id com os cenários que usam cada um, senão um atraso esconderia o outro (#533, D6).
+ * `ids` (opcional): só cita esses cenários (a evolução individual mostra o atual e uma proposta).
+ */
+export function rotulosDeMoedas(moedas, ids = null) {
+  return moedas.map((m) => {
+    if (moedas.filter((x) => x.trilha === m.trilha).length === 1) return m.trilha;
+    const nomes = m.cenarios.filter((c) => ids === null || ids.includes(c.id)).map((c) => (c.papel === "atual" ? "cenário atual" : c.nome));
+    const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0];
+    return `${m.trilha} (${lista})`;
+  });
 }
 
 /**
@@ -64,10 +84,12 @@ export function subLinhasDe(moedas) {
 export function premissasAtrasoDecimal(estudo) {
   const out = [];
   for (const c of estudo.carreiras) {
-    for (const m of moedasDaCarreira(c)) {
+    const moedas = moedasDaCarreira(c);
+    const rotulos = rotulosDeMoedas(moedas);
+    for (const [i, m] of moedas.entries()) {
       const fa = 100 - m.f;
       out.push({
-        grupo: `Carreira ${c.nome}`, item: `Atraso médio da trilha ${m.trilha}`, origem: "usuario", rotulo: "informado",
+        grupo: `Carreira ${c.nome}`, item: `Atraso médio da trilha ${rotulos[i]}`, origem: "usuario", rotulo: "informado",
         valor: `μ = ${atrasoTexto(m.mu)} mês: ${fa}% dos servidores com ${m.a} ${m.a === 1 ? "mês" : "meses"} e ${m.f}% com ${m.a + 1} meses (2 grupos exatos, sub-linhas)`,
       });
     }
@@ -81,18 +103,16 @@ export function contaAtrasoDecimal(estudo) {
   for (const c of estudo.carreiras) {
     const moedas = moedasDaCarreira(c);
     if (moedas.length === 0) continue;
+    const rotulos = rotulosDeMoedas(moedas);
     const subs = subLinhasDe(moedas).map((s) => ({
       numero: s.numero, peso: `${s.num}/${s.den}`,
-      atrasos: Object.fromEntries(moedas.map((m, b) => [m.trilha, m.a + ((s.mascara >> b) & 1)])),
+      atrasos: Object.fromEntries(moedas.map((m, b) => [rotulos[b], m.a + ((s.mascara >> b) & 1)])),
     }));
     carreiras.push({
       carreiraId: c.id,
-      moedas: moedas.map((m) => ({ ...m, pesoA: `${100 - m.f}/100`, pesoA1: `${m.f}/100`, texto: `μ = ${atrasoTexto(m.mu)}: ${100 - m.f}% com ${m.a} e ${m.f}% com ${m.a + 1} meses` })),
+      moedas: moedas.map((m, b) => ({ ...m, rotulo: rotulos[b], pesoA: `${100 - m.f}/100`, pesoA1: `${m.f}/100`, texto: `μ = ${atrasoTexto(m.mu)}: ${100 - m.f}% com ${m.a} e ${m.f}% com ${m.a + 1} meses` })),
       subLinhas: subs,
     });
   }
   return { ok: true, carreiras };
 }
-
-function atrasoTextoLocal(x) { return atrasoTexto(x); }
-void atrasoTextoLocal;

@@ -1,6 +1,7 @@
 // Componentes de interface montados só com createElement/textContent (ver dom.js). Estados transversais da
 // especificação (docs/design/especificacao.md, seção 4): carregando, vazio, erro, sucesso, aviso.
 import { criar, esvaziar } from './dom.js';
+import { icone } from './icones.js';
 
 let contador = 0;
 export const novoIdDom = (prefixo = 'c') => `${prefixo}-${++contador}`;
@@ -341,3 +342,6 @@ export function comoCartoes(no) {
 export function seloTipo(tipo) {
   return tipo === 'ficticio' ? selo('Dados fictícios', 'ficticio') : selo('Real anonimizado', 'real');
 }
+
+/** Marca "Falta" do menu e da página Mais: ícone e texto, nunca só cor (especificação v2.1, 3.4). */
+export const marcaDeFalta = () => criar('span', { class: 'menu-nota' }, icone('alerta', true), 'Falta');

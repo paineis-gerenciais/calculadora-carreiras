@@ -1,31 +1,39 @@
 // "Mais" (v2): página do celular com o que não cabe na barra inferior: Premissas e método, Carreiras e Base, Configurações do
-// estudo, Estudos, relatório da Memória de Cálculo e Exportar. Carreiras e Base ainda são editáveis no celular: o modo só de
-// consulta (CA-35.3) chega na parte 2 da etapa R, e o texto abaixo diz isso em vez de prometer o bloqueio.
-import { botao } from '../componentes.js';
+// estudo, Estudos, relatório da Memória de Cálculo e Exportar. No celular, Carreiras e Base são só de consulta.
+import { botao, marcaDeFalta } from '../componentes.js';
+import { marcasDeFalta } from '../completude.js';
 import { criar, linkRota } from '../dom.js';
-import { estudoAberto } from '../estado.js';
+import { estado, estudoAberto } from '../estado.js';
+import { GRUPOS_MENU } from '../rotas.js';
 import { podeEditar } from '../perfil.js';
 import { icone } from '../icones.js';
 import { sairDaConta } from '../acesso.js';
 import { abrirJanelaExportar } from '../janela-exportar.js';
 
-/** Carreiras e Base ainda se editam no celular até o modo só de consulta (parte 2): o texto diz isso em vez de prometer o bloqueio. */
-const AVISO_EDICAO = 'Ainda dá para editar no celular; o modo só de consulta chega na próxima etapa. Para editar, prefira o computador';
+/** Abaixo de 860 px, Carreiras e Base travam a edição (leitura.js): o texto diz onde editar. */
+const AVISO_EDICAO = 'No celular, só consulta; para editar, use o computador';
 
 export function telaMais(container) {
-  const lista = criar('ul', { class: 'lista-mais' });
-  const linha = (rota, texto, ic, nota = null) => {
+  const linha = (rota, texto, ic, nota = null, falta = false) => {
     const a = linkRota('', rota, { class: 'item-mais' });
     a.append(icone(ic), criar('span', { class: 'item-mais-texto' }, texto, nota ? criar('span', { class: 'small muted' }, nota) : null));
+    if (falta) a.append(marcaDeFalta());
     return criar('li', {}, a);
   };
+  const lista = criar('ul', { class: 'lista-mais' });
   if (estudoAberto()) {
-    lista.append(
-      linha('#/premissas', 'Premissas e método', 'premissas', 'Premissas, Memória de Cálculo e como o cálculo é feito'),
-      linha('#/carreiras', 'Carreiras', 'carreiras', podeEditar() ? AVISO_EDICAO : 'Consulta'),
-      linha('#/base', 'Base', 'base', podeEditar() ? AVISO_EDICAO : 'Consulta'),
-      linha('#/memoria', 'Memória de Cálculo (relatório)', 'calc'),
-      linha('#/configuracoes', 'Configurações do estudo', 'cfg', podeEditar() ? 'Cópia JSON e logos; equipe chega em breve' : 'Logos; equipe chega em breve'));
+    const falta = marcasDeFalta(estado.estudo, estado.validacao.erros);
+    const cadastro = podeEditar() ? AVISO_EDICAO : 'Consulta';
+    const linhas = [
+      [linha('#/painel', 'Painel', 'painel'), linha('#/cenarios', 'Cenários', 'cenarios'), linha('#/analises', 'Análises', 'analises')],
+      [linha('#/carreiras', 'Carreiras', 'carreiras', cadastro, falta.carreiras), linha('#/base', 'Base de servidores', 'base', cadastro, falta.base)],
+      [linha('#/premissas', 'Premissas e método', 'premissas', 'Premissas, Memória de Cálculo e como o cálculo é feito'), linha('#/memoria', 'Memória de Cálculo (relatório)', 'calc')],
+    ];
+    GRUPOS_MENU.forEach((g, i) => {
+      const id = `mais-grupo-${i + 1}`;
+      container.append(criar('h2', { class: 'mais-grupo', id }, g), criar('ul', { class: 'lista-mais', 'aria-labelledby': id }, linhas[i]));
+    });
+    lista.append(linha('#/configuracoes', 'Configurações do estudo', 'cfg', podeEditar() ? 'Cópia JSON, logos e histórico' : 'Logos e proteção de grupos'));
     const exp = botao('', { variante: 'fant', atributos: { id: 'btn-mais-exportar', class: 'btn btn-fant item-mais-botao' } });
     exp.append(icone('exportar'), 'Exportar');
     exp.addEventListener('click', () => abrirJanelaExportar());

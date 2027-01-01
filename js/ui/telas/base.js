@@ -1,6 +1,7 @@
 // T3. Importação da base de servidores (M2; CA-07, CA-08; redesign v2, parte 2): pré-requisitos da carreira antes de escolher o
 // arquivo, CSV ou XLSX, validação com recusa total, relatório de validação (aviso ou erro, com "como corrigir") e gravação.
 // A base não tem dado pessoal: colunas identificadoras são recusadas. Abaixo de 860 px a tela é só de leitura.
+import { ajuda } from '../ajuda.js';
 import { lerPrimeiraAba } from '../../externos/xlsx-leitura.js';
 import { LIMITES } from '../../motor/constantes.js';
 import { kDoEstudo } from '../../motor/protecao.js';
@@ -15,10 +16,18 @@ import { estado, gravarBase } from '../estado.js';
 import { aplicarLeitura } from '../leitura.js';
 import { podeEditar } from '../perfil.js';
 import { baseParaJson, extrasDaBase, gruposPequenos, lerArquivoBase, modeloCsv, relatorioCsv, textoColunasFaltantes } from '../importacao.js';
+import { escolherCadastro, escolherCarreira, normalizarSelecao } from '../selecao.js';
 import { selecionarCenario } from './carreiras.js';
 import { telaBaseInativos } from './base-inativos.js';
 
 const sel = { estudo: null, a: 0, parte: 'ativos' };
+
+/** Abre a tela já na carreira pedida (link da lista do que falta no Painel). */
+export function abrirBaseNaCarreira(a) {
+  Object.assign(sel, { estudo: estado.estudo, parte: 'ativos' });
+  pedida = a;
+}
+let pedida = null;
 
 function resumoDaBase(c, estudo) {
   const idx = c.base.colunas.indexOf('quantidade');
@@ -57,12 +66,17 @@ function abasDaBase(aoMudar) {
     b.addEventListener('click', () => { if (sel.parte !== id) { sel.parte = id; aoMudar(); } });
     return b;
   };
-  return criar('nav', { class: 'abas-seg', 'aria-label': 'Partes da base' }, aba('ativos', 'Ativos'), aba('inativos', 'Inativos e pensionistas'),
-    ...['Ingressos e saídas', 'Pacotes de agregação'].map((t) => criar('span', { class: 'muted small aba-em-breve' }, `${t} (em breve)`)));
+  // o "?" fica ao lado das abas, fora dos botões: vale para as duas partes
+  return criar('div', { class: 'titulo-ajuda' }, criar('nav', { class: 'abas-seg', 'aria-label': 'Partes da base' }, aba('ativos', 'Ativos'), aba('inativos', 'Inativos e pensionistas')), ajuda('paridade'));
 }
 
 export function telaBase(container) {
   let limpar = null;
+  // A Base abre na carreira em uso nas outras telas (ex.: a que acabou de ser criada, ainda sem base; QA da v2.1.0, B2).
+  if (sel.estudo !== estado.estudo) Object.assign(sel, { estudo: estado.estudo, parte: 'ativos' });
+  if (pedida !== null) escolherCarreira(pedida);
+  pedida = null;
+  sel.a = normalizarSelecao().a;
   const montar = () => {
     limpar?.();
     esvaziar(container);
@@ -73,7 +87,7 @@ export function telaBase(container) {
       const seletor = estado.estudo.carreiras.length > 1 ? campo({
         rotulo: 'Carreira', tipo: 'selecao', valor: String(sel.a), classe: 'campo-curto',
         opcoes: estado.estudo.carreiras.map((c, i) => ({ valor: String(i), texto: c.nome })),
-        aoMudar: (v) => { sel.a = Number(v); montar(); },
+        aoMudar: (v) => { sel.a = Number(v); escolherCarreira(sel.a); montar(); },
       }).no : null;
       limpar = telaBaseInativos(container, abas, sel, seletor);
     } else limpar = telaBaseAtivos(container, abas);
@@ -100,7 +114,7 @@ function telaBaseAtivos(container, abasNo) {
     topo.append(campo({
       rotulo: 'Carreira', tipo: 'selecao', valor: String(sel.a), classe: 'campo-curto',
       opcoes: estudo.carreiras.map((c, i) => ({ valor: String(i), texto: c.nome })),
-      aoMudar: (v) => { sel.a = Number(v); desenhar(); },
+      aoMudar: (v) => { sel.a = Number(v); escolherCarreira(sel.a); desenhar(); },
     }).no);
   }
 
@@ -119,6 +133,8 @@ function telaBaseAtivos(container, abasNo) {
       criar('ul', { class: 'checks' }, itens.map((it) => {
         const [texto, tipo] = SELO_CHECK[it.estado];
         const ir = ['pronto', 'opcional'].includes(it.estado) ? null : linkRota('Ir para Carreiras', '#/carreiras', { class: 'btn btn-fant' });
+        // o que falta só numa proposta abre o cadastro nela
+        if (ir && it.destino) ir.addEventListener('click', () => escolherCadastro(Math.min(sel.a, estado.estudo.carreiras.length - 1), it.destino.b, it.destino.secao));
         if (ir) ir.addEventListener('click', () => selecionarCenario(sel.a, estado.estudo.carreiras[sel.a].cenarios.findIndex((c) => c.papel === 'atual'), it.secao));
         return criar('li', { class: `check check--${it.estado}`, 'data-prerequisito': it.id },
           criar('span', { class: 'check__ic', 'aria-hidden': 'true' }, ICONE_CHECK[it.estado]),

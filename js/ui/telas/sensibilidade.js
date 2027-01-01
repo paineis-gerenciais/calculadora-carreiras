@@ -2,6 +2,7 @@
 // parâmetros e a variação de cada um (a configuração fica no estudo; só o Editor a muda); o Leitor vê e roda. A análise faz de 3 a 15 cálculos
 // completos num Worker próprio, com barra de progresso e Cancelar, e mostra a tabela (M1, M2, M3) e o gráfico tornado. O resultado nunca
 // é gravado. Nada aqui valida por conta própria: as mensagens vêm do motor (validarSensibilidade).
+import { comAjuda } from '../ajuda.js';
 import { parametrosDisponiveis, validarSensibilidade } from '../../motor/sensibilidade.js';
 import { botao, campo, faixa, razao, selo, tabela, anunciar, vazio } from '../componentes.js';
 import { custoAltoSensibilidade, estimarCustoSensibilidade, textoDuracaoProporcional } from '../custo-calculo.js';
@@ -45,7 +46,7 @@ export async function telaSensibilidade(container) {
   let confirmando = false; // custo alto: o botão pede confirmação antes de rodar (revisão de segurança A9-3)
 
   const cabeca = criar('div', { class: 'cartao cartao-v2 sens-intro' },
-    criar('h2', { id: 'h-sens' }, 'Sensibilidade'),
+    comAjuda(criar('h2', { id: 'h-sens' }, 'Sensibilidade'), 'sensibilidade'),
     criar('p', {}, 'Mostra quanto o impacto acumulado da proposta muda quando você varia alguns parâmetros incertos, um de cada vez, e nos dois cenários-limite (todos juntos no lado que mais aumenta e no que mais reduz o impacto). De 1 a 6 parâmetros; no máximo 15 cálculos completos.'),
     criar('p', { class: 'sens-rotulo' }, FRASE_SENSIBILIDADE));
   const cfgNo = criar('section', { class: 'cartao cartao-v2', 'aria-labelledby': 'h-sens-cfg' });

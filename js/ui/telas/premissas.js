@@ -1,6 +1,8 @@
 // T7. Premissas e método (CA-13; LRF art. 16, § 2º; v2, parte 2): memória de premissas legível, com a origem de cada item (definido
 // pelo usuário ou padrão), onde editar, lugar natural da Memória de Cálculo, método em palavras simples, avisos do motor e impressão
 // digital do estudo (O3).
+import { comAjuda } from '../ajuda.js';
+import { GLOSSARIO } from '../glossario.js';
 import { premissasCompletas } from '../../exportacao/premissas-etapa6.js';
 import { NOME_MEMORIA } from '../../exportacao/memoria-dados.js';
 import { avisosEmLinguagemSimples, nomeDaCarreiraDoCaminho } from '../avisos-base.js';
@@ -60,7 +62,10 @@ export async function telaPremissas(container) {
     }
     const codigoNo = criar('code', { id: 'impressao-premissas' }, estado.impressao ?? '—');
     const cartao = (id, titulo, ...filhos) => criar('section', { class: 'cartao cartao-v2', 'aria-labelledby': id }, criar('h2', { id }, titulo), ...filhos);
-    area.append(criar('p', { class: 'lead' }, 'O que o cálculo assume e como cada número é montado.'));
+    const tituloGlossario = criar('h2', { id: 'h-glossario', tabindex: '-1' }, 'Glossário');
+    // botão, e não link "#...": o endereço do app é a tela
+    const irGlossario = botao('Ir para o glossário', { variante: 'link', atributos: { id: 'btn-ir-glossario' }, aoClicar: () => { tituloGlossario.scrollIntoView({ block: 'start' }); tituloGlossario.focus({ preventScroll: true }); } });
+    area.append(criar('p', { class: 'lead' }, 'O que o cálculo assume e como cada número é montado.'), criar('p', {}, irGlossario));
     area.append(cartao('h-resumo-premissas', 'Resumo',
       criar('p', {}, FRASE_AVISO),
       criar('p', { class: 'small' }, 'Impressão digital do estudo: ', codigoNo,
@@ -95,10 +100,12 @@ export async function telaPremissas(container) {
       acoesMemoria.append(bPainel);
     }
     acoesMemoria.append(linkRota('Abrir o relatório da Memória de Cálculo', '#/memoria', { class: 'btn btn-fant', id: 'link-relatorio-memoria' }));
-    area.append(cartao('h-memoria-premissas', 'Memória de Cálculo',
+    const cartaoMemoria = cartao('h-memoria-premissas', 'Memória de Cálculo',
       criar('p', {}, 'Cada valor do app abre a sua Memória de Cálculo: do total até o mês, com a conta de cada passo. A soma das partes fecha com o total; a diferença de arredondamento (δ) é informada, nunca escondida. O relatório reúne tudo em Excel e em documento para imprimir.'),
       res ? null : criar('p', { class: 'small muted' }, 'O painel abre depois que a base for importada e a projeção calculada.'),
-      acoesMemoria));
+      acoesMemoria);
+    comAjuda(cartaoMemoria.querySelector('h2'), 'memoria');
+    area.append(cartaoMemoria);
     area.append(cartao('h-metodo', 'Método em palavras simples',
       criar('ol', { class: 'lista-metodo' }, [
         'Cada servidor é colocado no nível e no grau da tabela da sua carreira.',
@@ -115,6 +122,10 @@ export async function telaPremissas(container) {
           daBase.length ? criar('div', { role: 'status' }, criar('ul', { class: 'lista-avisos' }, daBase.map((a) => criar('li', { 'data-codigo': a.codigo }, criar('span', { 'aria-hidden': 'true' }, '▲ '), a.texto)))) : null)
         : criar('p', {}, 'Nenhum aviso.')));
     }
+    // Glossário (CA-7): a mesma lista da ajuda "?", em ordem alfabética
+    const termos = [...GLOSSARIO].sort((x, y) => x.termo.localeCompare(y.termo, 'pt-BR'));
+    area.append(criar('section', { class: 'cartao cartao-v2', id: 'glossario', 'aria-labelledby': 'h-glossario' }, tituloGlossario,
+      criar('dl', { class: 'glossario' }, termos.map((g) => criar('div', { 'data-termo': g.chave }, criar('dt', {}, g.termo), criar('dd', {}, g.texto))))));
     area.append(botao('Atualizar', { aoClicar: desenhar, atributos: { id: 'btn-atualizar-premissas' } }));
     // a impressão digital é calculada depois da edição: atualiza o código quando chegar
     parar = assinar((tipo) => { if (tipo === 'impressao') codigoNo.textContent = estado.impressao ?? '—'; });

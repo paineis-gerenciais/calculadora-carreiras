@@ -56,6 +56,45 @@ export function carreiraNova(nome, mesPosicao) {
   };
 }
 
+/**
+ * Carreira nova com as regras do cenário atual de `origem` (CA-8): estrutura, tabelas (por carga e hora-aula), trilhas, parcelas,
+ * versões, estágio, VPNI, eventos, cargos e suspensões. Não leva a base de servidores, a de inativos, as propostas nem quem entra
+ * e quem sai (ingressos, aposentadorias e cotas). Nada é compartilhado com a origem.
+ */
+export function carreiraCopiada(origem, nome) {
+  const atual = origem.cenarios.find((c) => c.papel === 'atual');
+  const regras = copia(atual.regras);
+  for (const t of regras.trilhas) delete t.cota;
+  const nova = carreiraNova(nome);
+  nova.cenarios = [{ id: 'atual', nome: atual.nome, papel: 'atual', regras }];
+  for (const k of ['cargas_horarias', 'unidade_valor', 'horas_aula_mes']) if (Object.hasOwn(origem, k)) nova[k] = copia(origem[k]);
+  if (Object.hasOwn(origem, 'suspensoes')) {
+    // uma suspensão pode citar trilha que só existe numa proposta: a citação sai; sem nenhuma trilha e sem estágio, a suspensão também
+    const ids = new Set(regras.trilhas.map((t) => t.id));
+    nova.suspensoes = copia(origem.suspensoes)
+      .map((s) => (Array.isArray(s.trilhas) ? { ...s, trilhas: s.trilhas.filter((id) => ids.has(id)) } : s))
+      .filter((s) => !Array.isArray(s.trilhas) || s.trilhas.length > 0);
+  }
+  // Parcela só de algumas coortes: as coortes (só os grupos, sem ingressos nem aposentadorias) vão junto, senão a parcela não
+  // alcançaria ninguém na cópia.
+  const coortes = origem.movimentacao?.coortes ?? [];
+  if (coortes.length && regras.parcelas.some((p) => p.aplica_coortes?.length)) {
+    nova.movimentacao = { coortes: copia(coortes), aposentadorias: null, ingressos: null };
+  }
+  return nova;
+}
+
+/**
+ * Notas do estudo que recebeu uma carreira copiada do modelo, com a linha "a conferir": é ela que liga o aviso do Excel e do
+ * PowerPoint (`avisoAConferir`), e a cópia não leva as notas do modelo. Devolve null se a linha não couber e o aviso não estiver lá.
+ */
+export function notasComAConferir(notas, nomeDaCarreira) {
+  const atual = String(notas ?? '');
+  const nova = `${atual ? `${atual.trimEnd()}\n` : ''}Carreira "${nomeDaCarreira}" copiada do modelo de Taubaté: regras a conferir.`;
+  if (nova.length <= LIMITES.notas) return nova;
+  return /a conferir/i.test(atual) ? atual : null;
+}
+
 /** Estudo novo válido: uma carreira modelo, sem base, padrões do modelo de parâmetros. */
 export function estudoNovo({ nome, tipoDados, mesPosicao, nomeCarreira = 'Carreira 1', agora = new Date() }) {
   return {

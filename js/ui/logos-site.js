@@ -1,12 +1,10 @@
-// Lista de logos do site (v2.0, etapa 8, #32): lê `logos.json` da raiz do site (mesma origem), uma vez por sessão, e monta o endereço de
-// cada logo. Só chegam à tela arquivos listados, com nome simples e extensão permitida (motor/logos.js); nada de URL externa. Lista
-// ausente, malformada ou com erro de rede não quebra nada: valem os logos atuais.
+// Lista de logos do site (v2.0, etapa 8, #32): lê `logos.json` da raiz do site (mesma origem), com cópia em memória renovada de tempos em
+// tempos, e monta o endereço de cada logo. Só chegam à tela arquivos listados, com nome simples e extensão permitida (motor/logos.js); nada de URL externa.
+// Lista ausente, malformada ou com erro de rede não quebra nada: valem os logos atuais.
 import { ARQUIVOS_LOGO_PADRAO, MAX_BYTES_LISTA, arquivoLogoUrl, arquivoLogoValido, lerListaLogos, resolverLogos } from '../motor/logos.js';
 
 export const ARQUIVO_LISTA_LOGOS = 'logos.json';
 export { ARQUIVOS_LOGO_PADRAO, resolverLogos };
-
-let promessa = null;
 
 /** Busca e saneia a lista. Devolve { itens, descartados } ou null (indisponível). `buscar` e `base` existem para os testes. */
 export async function buscarListaLogos({ buscar = (u) => fetch(u, { cache: 'no-store' }), base = null } = {}) {
@@ -28,9 +26,23 @@ export async function buscarListaLogos({ buscar = (u) => fetch(u, { cache: 'no-s
   }
 }
 
-/** Lista em cache (uma busca por sessão). `recarregar`: só nos testes. */
-export function listaDeLogos({ recarregar = false } = {}) {
-  if (!promessa || recarregar) promessa = buscarListaLogos();
+/** Depois desse tempo, o próximo redesenho busca a lista de novo: lista publicada durante o uso vale sem recarregar a página. */
+export const IDADE_MAXIMA_LISTA_MS = 5 * 60 * 1000;
+
+let promessa = null;
+let buscadaEm = 0;
+
+/**
+ * Lista em cache. Busca de novo só quando a cópia passou de `IDADE_MAXIMA_LISTA_MS` ou com `atualizar` (ao abrir Configurações e ao
+ * exportar), nunca a cada redesenho. Se a nova busca falha, vale a última lista lida. `buscar`, `base` e `agora` existem para os testes.
+ */
+export function listaDeLogos({ atualizar = false, recarregar = false, agora = Date.now(), ...opcoes } = {}) {
+  if (recarregar) promessa = null;
+  if (!promessa || atualizar || agora - buscadaEm >= IDADE_MAXIMA_LISTA_MS) {
+    const anterior = promessa;
+    buscadaEm = agora;
+    promessa = buscarListaLogos(opcoes).then(async (lista) => lista ?? (await anterior) ?? null);
+  }
   return promessa;
 }
 
@@ -40,8 +52,8 @@ export function enderecoDoLogo(lado, item) {
 }
 
 /** Arquivos dos dois lados para o estudo: { esquerda, direita } (nomes de arquivo na raiz do site), com os atuais quando não há escolha válida. */
-export async function arquivosDoEstudo(estudo) {
-  const r = resolverLogos(await listaDeLogos(), estudo?.estudo?.logos);
+export async function arquivosDoEstudo(estudo, opcoes = {}) {
+  const r = resolverLogos(await listaDeLogos(opcoes), estudo?.estudo?.logos);
   return { esquerda: enderecoDoLogo('esquerda', r.esquerda), direita: enderecoDoLogo('direita', r.direita) };
 }
 

@@ -4,7 +4,7 @@ import { definirSessao, iniciarAcesso } from './ui/acesso.js';
 import { criarSessaoApp } from './ui/sessao-app.js';
 
 async function ligarAplicativo() {
-  const [{ iniciarBarra }, { iniciarCasca }, { temAlteracaoNaoSalva }, { iniciarPalcoReuniao }, { telas }] = await Promise.all([
+  const [{ iniciarBarra }, { iniciarCasca }, { gravacaoEmCurso, temAlteracaoNaoSalva }, { iniciarPalcoReuniao }, { telas }] = await Promise.all([
     import('./ui/barra.js'), import('./ui/casca.js'), import('./ui/estado.js'), import('./ui/palco-reuniao.js'), import('./ui/telas/indice.js'),
   ]);
   await import('./ui/exportacao-ui.js');
@@ -12,7 +12,7 @@ async function ligarAplicativo() {
   iniciarPalcoReuniao(document);
   iniciarCasca(document, window, { telas });
   window.addEventListener('beforeunload', (e) => {
-    if (temAlteracaoNaoSalva()) { e.preventDefault(); e.returnValue = ''; }
+    if (temAlteracaoNaoSalva() || gravacaoEmCurso()) { e.preventDefault(); e.returnValue = ''; }
   });
 }
 

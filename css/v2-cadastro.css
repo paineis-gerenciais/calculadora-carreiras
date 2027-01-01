@@ -86,7 +86,6 @@
 .abas-seg { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
 .abas-seg a, .abas-seg span { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--size-touch); padding: 0 var(--space-3); border-radius: var(--radius-pill); border: var(--border-width) solid var(--border-strong); background: var(--surface); color: var(--ink); font-weight: 600; text-decoration: none; }
 .abas-seg [aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.abas-seg .em-breve { color: var(--ink-soft); border-style: dashed; }
 .arquivo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3); border: var(--border-width) dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-sunken); }
 .arquivo .campo { margin: 0; }
 .colunas-esperadas { margin: var(--space-3) 0 0; }
@@ -163,11 +162,11 @@
 .impacto-faixa .small { color: var(--on-accent); }
 .impacto-faixa .impacto-aviso { display: block; max-width: 52rem; }
 /* A1 (WCAG 2.2, 2.4.11): a faixa fixa não pode cobrir o campo em foco; a rolagem deixa a reserva da faixa embaixo */
-html:has(.impacto-faixa) { scroll-padding-bottom: calc(var(--size-faixa-impacto) + var(--space-4)); }
+html:has(.impacto-faixa) { scroll-padding-bottom: calc(var(--altura-faixa, var(--size-faixa-impacto)) + var(--space-4)); }
 @media (max-width: 859px) {
   :root { --size-faixa-impacto: 11rem; }
   .carr-impacto { bottom: calc(var(--size-nav-bottom) + var(--space-2)); }
-  html:has(.impacto-faixa) { scroll-padding-bottom: calc(var(--size-nav-bottom) + var(--size-faixa-impacto) + var(--space-4)); }
+  html:has(.impacto-faixa) { scroll-padding-bottom: calc(var(--size-nav-bottom) + var(--altura-faixa, var(--size-faixa-impacto)) + var(--space-5)); }
 }
 
 /* Etapa 4: enquadramento avançado da proposta, eventos e cargos (#28, #29, #30) */
@@ -314,3 +313,29 @@ progress { background: var(--surface-sunken, #e8e6e3); border: 1px solid var(--b
 .logo-previa { margin-top: var(--space-2, 8px); min-height: 56px; display: flex; align-items: center; }
 .logo-previa-img { display: block; height: 48px; width: auto; max-width: 100%; object-fit: contain; }
 .logo-previa .logo-previa-texto { max-width: 100%; min-height: 48px; }
+
+/* v2.1 (CA-11): cartão "Esta proposta: quando começa", alerta do cenário atual e faixa com o aviso de período */
+.cartao.proposta-vig { border: 2px solid var(--serie-p1); }
+.proposta-vig h2 { display: flex; align-items: center; gap: var(--space-1); }
+.nota-atual.faixa { flex-wrap: wrap; align-items: center; }
+.nota-atual p { margin: 0; flex: 1 1 24rem; }
+.nota-atual-acoes { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.impacto-faixa[data-periodo="mudou"] { min-height: var(--size-faixa-impacto-aviso); }
+.impacto-faixa .link-sobre-cor { color: var(--on-accent); font-weight: 700; }
+.impacto-faixa a:focus-visible { outline-color: var(--focus-on-dark); }
+.impacto-faixa > div:first-child { flex: 1 1 20rem; min-width: 0; } /* o botão fica ao lado do texto, e não numa linha própria */
+.impacto-faixa .esp { display: none; }
+.impacto-faixa[data-periodo="mudou"] { padding-block: var(--space-2); }
+@media (max-width: 859px) {
+  /* celular: só consulta, sem "Atualizar" (o período, antigo e novo, e o motivo ficam à vista: CA-2) */
+  .impacto-faixa #btn-atualizar-impacto { display: none; }
+  .impacto-faixa > div:first-child { flex-basis: 100%; }
+}
+/* Janela baixa (zoom alto ou celular deitado): a faixa fixa não cabe; ela passa a rolar com a página (WCAG 2.4.11) */
+@media (max-height: 500px) {
+  .carr-impacto { position: static; }
+  html:has(.impacto-faixa) { scroll-padding-bottom: var(--space-4); }
+}
+@media (max-height: 500px) and (max-width: 859px) {
+  html:has(.impacto-faixa) { scroll-padding-bottom: calc(var(--size-nav-bottom) + var(--space-5)); }
+}
