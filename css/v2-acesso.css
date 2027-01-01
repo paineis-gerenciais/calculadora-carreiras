@@ -14,6 +14,8 @@ body:not(.sem-sessao) #acesso { display: none; }
 .menu-usuario { margin: var(--space-2) var(--space-3) 0; font-size: var(--text-small-size); color: var(--sidebar-note); overflow-wrap: anywhere; }
 .aviso-migracao { margin: 0 0 var(--space-3); }
 .aviso-migracao code { overflow-wrap: anywhere; }
+.aviso-codigos > summary { width: fit-content; cursor: pointer; }
+.aviso-codigos > p { margin: var(--space-1) 0 0; }
 .historico table { width: 100%; }
 .sessao { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .sessao-nome { margin: 0; color: var(--ink-soft); overflow-wrap: anywhere; }

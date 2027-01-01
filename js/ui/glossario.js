@@ -1,0 +1,36 @@
+// Glossário (v2.1, CA-7): uma só lista para a ajuda "?" e para a seção "Glossário" de "Premissas e método". Só dados, sem DOM.
+// Os textos partiram do protótipo v2.1 e foram conferidos contra as regras de cálculo (docs/dados/) e o motor; quem mudar uma
+// regra do motor confere a definição aqui. Texto puro (sem HTML), em linguagem simples, com até 250 caracteres.
+
+export const GLOSSARIO = Object.freeze([
+  ['exercicio', 'Exercício', 'O ano, de janeiro a dezembro. Um exercício pode ter menos de 12 meses calculados ou com efeito da proposta.'],
+  ['horizonte', 'Horizonte (período somado)', 'Os meses somados: do mês seguinte à posição da base até dezembro do último ano. Os anos pedidos no estudo (no mínimo 3) contam a partir do ano da vigência mais cedo entre as propostas; sem proposta, do começo do cálculo.'],
+  ['atual', 'Cenário atual', 'As regras que valem hoje, sem mudança. É a referência da comparação.'],
+  ['proposta', 'Proposta', 'Começa como cópia do cenário atual; nela você faz as mudanças que quer testar. Antes da vigência, calcula igual ao atual. Depois, usa regras próprias, que não mudam quando as do atual mudam.'],
+  ['vigencia', 'Vigência', 'O mês em que a proposta começa a valer.'],
+  ['posicaobase', 'Posição da base (“Posição de”)', 'O mês a que se referem os dados dos servidores: onde cada um está na tabela e quantos meses já cumpriu.'],
+  ['impacto', 'Impacto (acumulado)', 'Custo da proposta menos custo do cenário atual, somando o mesmo período. Positivo: a proposta custa mais. O percentual é o impacto dividido pelo custo do atual.'],
+  ['memoria', 'Memória de Cálculo', 'As contas por trás de um valor, do total até o mês. A soma das partes fecha com o total.'],
+  ['impressao', 'Impressão digital (código de conferência)', 'Código curto do conteúdo do estudo. Serve para saber se o estudo é o mesmo de uma cópia guardada.'],
+  ['json', 'JSON', 'O formato do arquivo de cópia do estudo. Serve para guardar o estudo e para importá-lo como um estudo novo.'],
+  ['encargos', 'Encargos patronais', 'Percentual que o órgão paga além da remuneração, definido no estudo. Incide sobre vencimentos e parcelas; no 13º e no 1/3 de férias, conforme a escolha do estudo.'],
+  ['saida', 'Saída anual', 'Percentual dos servidores que deixa a base a cada ano, igual nos dois cenários. Com 0%, ninguém sai por essa taxa, mas a aposentadoria por regra, se ligada, ainda tira servidores.'],
+  ['servidormes', 'Servidor-mês', 'Um servidor pago durante um mês. O custo médio é o total do ano com os servidores em atividade (sem inativos) dividido pelos servidores-mês.'],
+  ['enquadramento', 'Enquadramento', 'A regra que posiciona cada servidor na tabela da proposta no mês da vigência.'],
+  ['paridade', 'Paridade, inativos e pensionistas', 'Inativos são os aposentados; pensionistas recebem pensão. Com paridade, o benefício acompanha a tabela e as revisões (a proposta pode ser marcada para não alcançá-los). Sem paridade, só muda pelo índice informado.'],
+  ['eixo', 'Eixo, nível, grau, posição', 'Eixos são as duas direções da tabela de vencimentos (em geral, Nível e Grau). Posição é o cruzamento onde o servidor está.'],
+  ['trilha', 'Trilha, progressão, promoção', 'Trilha é uma regra de avanço num eixo da tabela. Neste simulador, Progressão avança no segundo eixo (em geral, o Grau) e Promoção, no primeiro (em geral, o Nível). A lei do órgão pode usar outros nomes.'],
+  ['intersticio', 'Interstício, taxa de êxito, passos e atraso', 'Interstício: meses a cumprir para avançar. Taxa de êxito: parte que avança a cada vez; o resto recomeça a contagem. Passos: quantas posições avança. Atraso do efeito financeiro: meses entre cumprir o prazo e passar a receber.'],
+  ['acumulacao', 'Não acumulação', 'Quando trilhas marcadas nessa regra vencem no mesmo mês, vale só a primeira da lista. As outras se perdem (não ficam para depois) e recomeçam a contagem.'],
+  ['cota', 'Cota de vagas', 'Limite de quantos sobem numa trilha a cada ano, num mês marcado. Com mais candidatos que vagas, o cálculo reparte as vagas na mesma proporção entre eles; a parte não atendida tenta no ano seguinte.'],
+  ['estagio', 'Estágio probatório', 'Período inicial no cargo. No estudo, você informa a duração, o avanço ao concluir (se houver) e quais trilhas esperam o fim dele. Uma parcela também pode começar só depois.'],
+  ['parcela', 'Parcela, titulação, ADE', 'Parcela é um valor além do vencimento: fixo em reais (vindo da base) ou percentual por tempo de serviço, titulação (ter um título) ou avaliações. ADE é o adicional de desempenho, que cresce com as avaliações satisfatórias.'],
+  ['revisao', 'Revisão geral', 'Reajuste percentual a partir de um mês, igual no cenário atual e nas propostas. Vale para a tabela (se os valores dela ainda não o incluem) e para a parcela fixa em reais.'],
+  ['vpni', 'VPNI', 'Vantagem pessoal nominalmente identificada: valor em reais mantido para o servidor. Os aumentos que a reduzem dependem da regra cadastrada.'],
+  ['suspensao', 'Suspensões da contagem', 'Períodos, como certas licenças, em que a contagem das trilhas para e depois retoma, ou volta a zero no fim. A parte dos servidores afetada é uma premissa sua: a base não traz os afastamentos.'],
+  ['eventos', 'Eventos do cenário', 'Mudanças com mês marcado: zerar a contagem de trilhas ou incorporar parcelas, que deixam de ser percentual e viram valor fixo, corrigido só pela revisão geral.'],
+  ['coorte', 'Coorte', 'Grupo de servidores por período de ingresso, com regra própria de aposentadoria ou de parcela. Para quem já está na base, a planilha traz só o código do grupo.'],
+  ['delta', 'Arredondamento (δ)', 'Quanto o arredondamento ao centavo somou ou tirou: em cada conta arredondada, o valor em centavos menos o valor exato, tudo somado. É informação, não uma parcela a mais.'],
+  ['sensibilidade', 'Sensibilidade', 'Mostra quanto o impacto muda quando você varia premissas incertas, uma de cada vez (até 6), como a taxa de êxito. É uma faixa de possibilidades, não uma previsão.'],
+  ['pacotes', 'Pacotes de agregação', 'Um pacote escolhe, para cada carreira, o cenário que entra na soma: o atual ou uma proposta. O impacto do pacote é essa soma menos a soma do atual.'],
+].map(([chave, termo, texto]) => Object.freeze({ chave, termo, texto })));

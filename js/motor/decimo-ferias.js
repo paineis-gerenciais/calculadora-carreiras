@@ -127,8 +127,8 @@ export function tercoFerias(cfg, k, rb, rastro = null, dl = null) {
   return v;
 }
 
-/** Encargos: arred(e x (VEN+PAR)) + [incide no 13º] arred(e x 13º) + [incide no 1/3] arred(e x 1/3). */
-export function encargos(cfg, vencPar, d13, fer, rastro = null, dl = null) {
+/** Encargos: arred(e x (VEN+PAR)) + [incide no 13º] arred(e x 13º) + [incide no 1/3] arred(e x 1/3). `partes` (opcional): recebe as três. */
+export function encargos(cfg, vencPar, d13, fer, rastro = null, dl = null, partes = null) {
   const base = rdiv(cfg.enB * vencPar, E8);
   let enc = base;
   let e13 = 0n;
@@ -137,6 +137,7 @@ export function encargos(cfg, vencPar, d13, fer, rastro = null, dl = null) {
   let efe = 0n;
   if (cfg.encFer && fer !== 0n) efe = rdiv(cfg.enB * fer, E8);
   enc += efe;
+  if (partes) partes.push(base, e13, efe);
   if (dl) {
     // os três pontos P7, P8 e P9; encargo que não incide tem valor e exato zero (δ = 0)
     dl.d = deltaPonto(base, cfg.enB * vencPar, E8) + (cfg.enc13 && d13 !== 0n ? deltaPonto(e13, cfg.enB * d13, E8) : 0) + (cfg.encFer && fer !== 0n ? deltaPonto(efe, cfg.enB * fer, E8) : 0);

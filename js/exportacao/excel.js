@@ -2,14 +2,14 @@
 // vêm do Resultado do motor e das agregações (motor/agregacoes.js), os mesmos da tela. Valores monetários saem como
 // número (centavos / 100) com formato de 2 casas; todo texto sai como célula de texto, nunca como fórmula (MS-1).
 import { agregado, custoPorServidorMes, janela12, porExercicio } from '../motor/agregacoes.js';
+import { corEMarcaDoCenario } from './graficos.js';
 import { carreirasAbaixoDeK, textoAvisoCarreira } from '../motor/protecao.js';
 import { gerarXlsx } from '../externos/xlsx-escrita.js';
 import { FRASE_AVISO, SEM_ATIVOS, premissaPtBr } from '../ui/formatar.js';
 import { premissasCompletas } from './premissas-etapa6.js';
 import { carreirasInativosPequenos, textoAvisoInativos } from './inativos-pequenos.js';
-import { blocoAParte, decomposicao, rotuloInativos, temBlocoAParte, temInativosNoTotal as temInativos } from '../ui/inativos.js';
+import { AVISO_A_PARTE_APOSENTADORIA, blocoAParte, decomposicao, rotuloInativos, temAposentadoriaPorRegra, temBlocoAParte, temInativosNoTotal as temInativos } from '../ui/inativos.js';
 import { avisoAConferir, cenariosDe, evolucaoPorAno, indiceVigencia, tabelaImpacto } from './dados.js';
-import { AVISO_A_PARTE_APOSENTADORIA, temAposentadoriaPorRegra } from '../ui/telas/config-inativos.js';
 import { montarDoId, montarSelecao, pacotesDoEstudo } from '../ui/pacotes-estado.js';
 import { FRASE_PACOTES, NOTA_PROTECAO, achatar, exercicioTexto, avisoDoNo, nomeDoNo, pct as pctPac, tipoDoNo } from '../ui/pacotes-formato.js';
 import { FRASE_SENSIBILIDADE, MEDIDAS, textoBaseComparacao, NOTA_EXITO, anosTexto, variacaoTexto } from '../ui/sensibilidade-formato.js';
@@ -26,6 +26,13 @@ const PCT = (texto) => (texto === 'n/d' ? 'n/d' : { numero: Number(texto), forma
 const N2 = (texto) => ({ numero: Number(texto), formato: 'num2' });
 export const B = (texto) => ({ texto, negrito: true });
 export const cab = (...colunas) => colunas.map((t) => ({ texto: t, negrito: true, fundo: FUNDO_CAB, quebra: true }));
+/**
+ * Nome de cenário com a cor fixa dele (CA-9). `indice`: posição na carreira (0 = atual). Só a cor muda: o texto da célula é o
+ * mesmo. A marca (quadrado, círculo) não entra no Excel, porque a biblioteca só a poria dentro do texto.
+ */
+const doCenario = (indice, texto, negrito = false) => ({ texto, cor: corEMarcaDoCenario(indice).cor, ...(negrito ? { negrito: true } : {}) });
+/** Cabeçalhos com a cor nas colunas de um cenário: `marcadas` = { posição: índice do cenário }. */
+const cabCen = (marcadas, ...colunas) => cab(...colunas).map((c, i) => (i in marcadas ? { ...c, cor: corEMarcaDoCenario(marcadas[i]).cor } : c));
 
 const pad = (n) => String(n).padStart(2, '0');
 export const dataHora = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -77,7 +84,7 @@ function abaResumo(m) {
       achou = true;
       const t = tabelaImpacto(res, atual, p);
       const tres = t.linhas.slice(vig, vig + 3).reduce((s, x) => s + x.dif, 0);
-      linhas.push([car.nome, p.nome, p.inicioVigencia, R(t.linhas[vig].dif), R(tres), R(t.total.dif)]);
+      linhas.push([car.nome, doCenario(p.estilo, p.nome), p.inicioVigencia, R(t.linhas[vig].dif), R(tres), R(t.total.dif)]);
     }
   }
   if (!achou) linhas.push(['Nenhuma carreira do estudo tem proposta: não há impacto a comparar.']);
@@ -87,7 +94,7 @@ function abaResumo(m) {
     for (const car of estudo.carreiras) {
       for (const c of cenariosDe(res, car.id).todos) {
         const d = decomposicao(c);
-        if (d) linhas.push([car.nome, c.nome, R(d.ativos), R(d.inativos), R(d.ativos + d.inativos)]);
+        if (d) linhas.push([car.nome, doCenario(c.estilo, c.nome), R(d.ativos), R(d.inativos), R(d.ativos + d.inativos)]);
       }
     }
   }
@@ -97,7 +104,7 @@ function abaResumo(m) {
     for (const car of estudo.carreiras) {
       for (const c of cenariosDe(res, car.id).todos) {
         const b = blocoAParte(c);
-        if (b) linhas.push([car.nome, c.nome, R(b.total.reduce((x, y) => x + y, 0))]);
+        if (b) linhas.push([car.nome, doCenario(c.estilo, c.nome), R(b.total.reduce((x, y) => x + y, 0))]);
       }
     }
   }
@@ -124,10 +131,10 @@ function abaPorExercicio(m) {
       const tt = { meses: 0, vv: 0, d13: 0, fer: 0, enc: 0, ina: 0, tot: 0 };
       res.exercicios.forEach((ex, i) => {
         const vv = venc[i].valor + par[i].valor;
-        linhas.push([car.nome, c.nome, c.papel, INT(ex.ano), INT(ex.meses), R(vv), R(d13[i].valor), R(fer[i].valor), R(enc[i].valor), ...(temIn ? [R(ina ? ina[i].valor : 0)] : []), R(tot[i].valor)]);
+        linhas.push([car.nome, doCenario(c.estilo, c.nome), c.papel, INT(ex.ano), INT(ex.meses), R(vv), R(d13[i].valor), R(fer[i].valor), R(enc[i].valor), ...(temIn ? [R(ina ? ina[i].valor : 0)] : []), R(tot[i].valor)]);
         tt.meses += ex.meses; tt.vv += vv; tt.d13 += d13[i].valor; tt.fer += fer[i].valor; tt.enc += enc[i].valor; tt.ina += ina ? ina[i].valor : 0; tt.tot += tot[i].valor;
       });
-      linhas.push([B(car.nome), B(c.nome), B(c.papel), B('Total'), { numero: tt.meses, formato: 'inteiro', negrito: true }, RN(tt.vv, true), RN(tt.d13, true), RN(tt.fer, true), RN(tt.enc, true), ...(temIn ? [RN(tt.ina, true)] : []), RN(tt.tot, true)]);
+      linhas.push([B(car.nome), doCenario(c.estilo, c.nome, true), B(c.papel), B('Total'), { numero: tt.meses, formato: 'inteiro', negrito: true }, RN(tt.vv, true), RN(tt.d13, true), RN(tt.fer, true), RN(tt.enc, true), ...(temIn ? [RN(tt.ina, true)] : []), RN(tt.tot, true)]);
     }
   }
   return aba(m, 'Por exercício', 'Custo por exercício e por componente (R$)',
@@ -156,16 +163,16 @@ function abaInativosAParte(m) {
       const tot = porExercicio(b.total, res);
       const tt = { meses: 0, pv: 0, d13: 0, enc: 0, tot: 0 };
       res.exercicios.forEach((ex, i) => {
-        linhas.push(['inativos', car.nome, c.nome, c.papel, INT(ex.ano), INT(ex.meses), R(pv ? pv[i].valor : 0), R(d13 ? d13[i].valor : 0), R(enc ? enc[i].valor : 0), R(tot[i].valor)]);
+        linhas.push(['inativos', car.nome, doCenario(c.estilo, c.nome), c.papel, INT(ex.ano), INT(ex.meses), R(pv ? pv[i].valor : 0), R(d13 ? d13[i].valor : 0), R(enc ? enc[i].valor : 0), R(tot[i].valor)]);
         tt.meses += ex.meses; tt.pv += pv ? pv[i].valor : 0; tt.d13 += d13 ? d13[i].valor : 0; tt.enc += enc ? enc[i].valor : 0; tt.tot += tot[i].valor;
       });
-      linhas.push([B('inativos'), B(car.nome), B(c.nome), B(c.papel), B('Total do bloco'), { numero: tt.meses, formato: 'inteiro', negrito: true }, RN(tt.pv, true), RN(tt.d13, true), RN(tt.enc, true), RN(tt.tot, true)]);
+      linhas.push([B('inativos'), B(car.nome), doCenario(c.estilo, c.nome, true), B(c.papel), B('Total do bloco'), { numero: tt.meses, formato: 'inteiro', negrito: true }, RN(tt.pv, true), RN(tt.d13, true), RN(tt.enc, true), RN(tt.tot, true)]);
     }
     if (!blocoAParte(atual)) continue;
     for (const p of propostas) {
       const t = tabelaImpacto(res, { ...atual, mensal: { ...atual.mensal, total: atual.mensal.inativos } }, { ...p, mensal: { ...p.mensal, total: p.mensal.inativos } });
-      for (const l of t.linhas) impacto.push(['inativos', car.nome, p.nome, INT(l.ano), R(l.atual), R(l.proposta), R(l.dif), R(l.acum), PCT(l.pct)]);
-      impacto.push([B('inativos'), B(car.nome), B(p.nome), B('Total'), RN(t.total.atual, true), RN(t.total.proposta, true), RN(t.total.dif, true), RN(t.total.acum, true), t.total.pct === 'n/d' ? 'n/d' : { numero: Number(t.total.pct), formato: 'num2', negrito: true }]);
+      for (const l of t.linhas) impacto.push(['inativos', car.nome, doCenario(p.estilo, p.nome), INT(l.ano), R(l.atual), R(l.proposta), R(l.dif), R(l.acum), PCT(l.pct)]);
+      impacto.push([B('inativos'), B(car.nome), doCenario(p.estilo, p.nome, true), B('Total'), RN(t.total.atual, true), RN(t.total.proposta, true), RN(t.total.dif, true), RN(t.total.acum, true), t.total.pct === 'n/d' ? 'n/d' : { numero: Number(t.total.pct), formato: 'num2', negrito: true }]);
     }
   }
   const extra = [...avisosCarreiraPequena(m),
@@ -175,7 +182,7 @@ function abaInativosAParte(m) {
     linhas, [10, 26, 26, 10, 16, 12, 18, 16, 20, 18], extra);
   if (impacto.length) {
     a.linhas.push([], [B('Impacto próprio dos inativos e pensionistas: proposta menos cenário atual (R$)')],
-      cab('Bloco', 'Carreira', 'Proposta', 'Exercício', 'Cenário atual', 'Proposta', 'Diferença', 'Diferença acumulada', 'Diferença (%)'), ...impacto);
+      cabCen({ 4: 0, 5: 1 }, 'Bloco', 'Carreira', 'Proposta', 'Exercício', 'Cenário atual', 'Proposta', 'Diferença', 'Diferença acumulada', 'Diferença (%)'), ...impacto);
   }
   return a;
 }
@@ -204,7 +211,7 @@ function abaLrf(m) {
     if (q.nd) { linhas.push([rotuloQuadrimestre(q), TEXTO_ND]); continue; }
     for (const c of ['atual', 'proposta']) {
       const x = q.cenarios[c];
-      linhas.push([`${rotuloQuadrimestre(q)}${textoCompletadoPelaBase(q) ? `; ${textoCompletadoPelaBase(q)}` : ''}`, nomeCenarioLrf(c), R(q.rcl.centavos), rotuloOrigemRcl(q.rcl.origem), R(q.limite), R(x.ativos + x.ajusteAtivos), R(x.inativos + x.ajusteInativos), R(x.naoComputados), R(x.deducoes), R(x.outras), R(x.daBase ?? 0),
+      linhas.push([`${rotuloQuadrimestre(q)}${textoCompletadoPelaBase(q) ? `; ${textoCompletadoPelaBase(q)}` : ''}`, doCenario(c === 'atual' ? 0 : 1, nomeCenarioLrf(c)), R(q.rcl.centavos), rotuloOrigemRcl(q.rcl.origem), R(q.limite), R(x.ativos + x.ajusteAtivos), R(x.inativos + x.ajusteInativos), R(x.naoComputados), R(x.deducoes), R(x.outras), R(x.daBase ?? 0),
         RN(x.dtp, true), PCT(x.pctRcl), PCT(x.pctLimite), nomeFaixa(x.faixa), R(x.margemAlerta), R(x.margemPrudencial), R(x.margemMaxima), R(x.excesso), R(x.minimoPrimeiroQuadrimestre)]);
     }
   }
@@ -285,6 +292,11 @@ export function abaPacotes(m) {
   const M = (c) => (c === null || c === undefined ? 'n/d' : R(c));
   const med = (x, ch) => ({ p: M(x?.[ch]?.pacote.total), a: M(x?.[ch]?.atual.total) });
   const recuo = (no) => `${'    '.repeat(Math.max(0, no.nivel))}${nomeDoNo(no)}`;
+  const cenarioDoNo = (no) => {
+    if (!no.cenario) return '';
+    const indice = m.estudo.carreiras.find((c) => c.id === no.carreiraId)?.cenarios.findIndex((c) => c.id === no.cenario.id) ?? -1;
+    return indice < 0 ? no.cenario.nome : doCenario(indice, no.cenario.nome);
+  };
   const extra = [[FRASE_PACOTES], [NOTA_PROTECAO]];
   const linhas = [];
   const nomeDe = (id) => montados.find((x) => x.pacote.id === id)?.pacote.nome;
@@ -302,7 +314,7 @@ export function abaPacotes(m) {
       for (const { no } of achatar(vis.raiz)) {
         const s = med(no.custoMedio, 'servidor');
         const b = med(no.custoMedio, 'beneficiario');
-        linhas.push([recuo(no), tipoDoNo(no), no.cenario?.nome ?? '', no.pessoas, M(no.pacote.total), M(no.atual.total), M(no.impacto.total), pctPac(no.impacto.relativo.total), pctPac(no.participacao.total), pctPac(no.contribuicao.total), s.p, s.a, b.p, b.a, avisoDoNo(no, pm.k, vis.bloco)]);
+        linhas.push([recuo(no), tipoDoNo(no), cenarioDoNo(no), no.pessoas, M(no.pacote.total), M(no.atual.total), M(no.impacto.total), pctPac(no.impacto.relativo.total), pctPac(no.participacao.total), pctPac(no.contribuicao.total), s.p, s.a, b.p, b.a, avisoDoNo(no, pm.k, vis.bloco)]);
       }
       linhas.push([], [B(`Por exercício: ${vis.rotulo}`)], cab('Nó', 'Exercício', 'Total no pacote (R$)', 'Impacto no exercício (R$)', 'Participação', 'Contribuição ao impacto'));
       for (const { no } of achatar(vis.raiz)) {
@@ -336,7 +348,7 @@ function abaMensal(m) {
     for (const c of cenariosDe(res, car.id).todos) {
       const jan = janela12(c.mensal.total);
       res.meses.forEach((mes, i) => {
-        linhas.push([car.nome, c.nome, mes, R(c.mensal.vencimento[i] + c.mensal.parcelas[i]), R(c.mensal.decimo_terceiro[i]), R(c.mensal.terco_ferias[i]),
+        linhas.push([car.nome, doCenario(c.estilo, c.nome), mes, R(c.mensal.vencimento[i] + c.mensal.parcelas[i]), R(c.mensal.decimo_terceiro[i]), R(c.mensal.terco_ferias[i]),
           R(c.mensal.encargos[i]), ...(temIn ? [R(temIn && c.mensal.inativos ? c.mensal.inativos[i] : 0)] : []), R(c.mensal.total[i]), jan[i] === null ? '-' : R(jan[i]), N2(c.servidoresEsperados[i])]);
       });
     }
@@ -355,15 +367,15 @@ function abaImpacto(m) {
     for (const p of propostas) {
       const t = tabelaImpacto(res, atual, p);
       for (const l of t.linhas) {
-        linhas.push([car.nome, p.nome, INT(l.ano), INT(l.meses), INT(l.mesesImpacto), R(l.atual), R(l.proposta), R(l.dif), R(l.acum), PCT(l.pct)]);
+        linhas.push([car.nome, doCenario(p.estilo, p.nome), INT(l.ano), INT(l.meses), INT(l.mesesImpacto), R(l.atual), R(l.proposta), R(l.dif), R(l.acum), PCT(l.pct)]);
       }
-      linhas.push([B(car.nome), B(p.nome), B('Total'), { numero: t.total.meses, formato: 'inteiro', negrito: true }, '', RN(t.total.atual, true), RN(t.total.proposta, true),
+      linhas.push([B(car.nome), doCenario(p.estilo, p.nome, true), B('Total'), { numero: t.total.meses, formato: 'inteiro', negrito: true }, '', RN(t.total.atual, true), RN(t.total.proposta, true),
         RN(t.total.dif, true), RN(t.total.acum, true), t.total.pct === 'n/d' ? 'n/d' : { numero: Number(t.total.pct), formato: 'num2', negrito: true }]);
     }
   }
   if (!linhas.length) linhas.push(['Nenhuma carreira do estudo tem proposta.']);
   return aba(m, 'Impacto', 'Impacto incremental: proposta menos cenário atual, mesma revisão geral nos dois (R$)',
-    cab('Carreira', 'Proposta', 'Exercício', 'Meses calculados', 'Meses com impacto', 'Cenário atual', 'Proposta', 'Diferença', 'Diferença acumulada', 'Diferença (%)'),
+    cabCen({ 5: 0, 6: 1 }, 'Carreira', 'Proposta', 'Exercício', 'Meses calculados', 'Meses com impacto', 'Cenário atual', 'Proposta', 'Diferença', 'Diferença acumulada', 'Diferença (%)'),
     linhas, [26, 26, 11, 12, 12, 18, 18, 18, 20, 14],
     [...avisosCarreiraPequena(m), ['Impacto = proposta menos atual. "n/d" quando o custo atual é zero.']]);
 }
@@ -395,11 +407,11 @@ function abaCompararCarreiras(m) {
     });
     linhas.push([]);
     linhas.push([B('Custo médio por servidor-mês (R$): total do exercício com 13º, 1/3 de férias e encargos, dividido pelos servidores-mês esperados')]);
-    linhas.push(cab('Exercício', 'Carreira', 'Cenário atual', 'Primeira proposta'));
+    linhas.push(cabCen({ 2: 0, 3: 1 }, 'Exercício', 'Carreira', 'Cenário atual', 'Primeira proposta'));
     for (const md of medios) {
       md.a.forEach((x, i) => linhas.push([INT(x.ano), md.nome, x.valor === null ? SEM_ATIVOS : R(x.valor), md.p ? (md.p[i].valor === null ? SEM_ATIVOS : R(md.p[i].valor)) : '-']));
     }
-    cabecalho = cab('Exercício', ...estudo.carreiras.map((c) => `${c.nome} (atual)`), 'Agregado (soma das carreiras, atual)');
+    cabecalho = cabCen(Object.fromEntries([...estudo.carreiras, null].map((_, i) => [i + 1, 0])), 'Exercício', ...estudo.carreiras.map((c) => `${c.nome} (atual)`), 'Agregado (soma das carreiras, atual)');
     larguras = [11, ...estudo.carreiras.map(() => 24), 30];
     extra.push(['Composição do custo anual por carreira no cenário atual (R$) e agregado; abaixo, o custo médio por servidor-mês.']);
   }
@@ -418,7 +430,7 @@ function abaEvolucao(m) {
   const extra = [
     [ev.padrao ? 'Simulação padrão: ingresso na primeira posição de cada eixo, no cenário atual (nenhuma simulação feita na tela evolução individual desde a última alteração do estudo).' : 'Simulação feita na tela Evolução individual.'],
     ['Carreira', ev.carreiraNome],
-    ['Cenário simulado', ev.cenarioNome],
+    ['Cenário simulado', doCenario(ev.cenarioIndice ?? 0, ev.cenarioNome)],
     ['Posição inicial', `${ev.posicao.eixo1}-${ev.posicao.eixo2}`],
     ['Meses já cumpridos no interstício (eixo 1; eixo 2)', `${ev.mesesCumpridos.eixo1}; ${ev.mesesCumpridos.eixo2}`],
     ['Horizonte', `${ev.anos} ano(s)`],
@@ -460,7 +472,7 @@ function abaAvisos(m) {
   const nome = (carId, cenId) => {
     const car = estudo.carreiras.find((c) => c.id === carId);
     const cen = car?.cenarios.find((c) => c.id === cenId);
-    return [car?.nome ?? '-', cen?.nome ?? '-'];
+    return [car?.nome ?? '-', cen ? doCenario(car.cenarios.indexOf(cen), cen.nome) : '-'];
   };
   const linhas = res.avisos.length
     ? res.avisos.map((a) => [a.mes ?? '-', ...nome(a.carreiraId, a.cenarioId), a.codigo ?? '-', a.mensagem])

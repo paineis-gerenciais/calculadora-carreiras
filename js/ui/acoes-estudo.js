@@ -1,7 +1,7 @@
 // Ações do estudo compartilhadas pela barra, pelo Painel e por Cenários: nova proposta e duplicar proposta.
 import { editar, estado } from './estado.js';
 import { MAX_PROPOSTAS, cenarioDuplicado } from './modelo.js';
-import { carreiraAtiva, escolher, normalizarSelecao } from './selecao.js';
+import { carreiraAtiva, escolherAmbos, normalizarSelecao } from './selecao.js';
 
 export const propostasDaCarreira = (car = carreiraAtiva()) => car.cenarios.filter((c) => c.papel === 'proposta');
 export const podeCriarProposta = () => propostasDaCarreira().length < MAX_PROPOSTAS;
@@ -18,6 +18,6 @@ export function criarProposta({ origemId = null } = {}) {
   if (!novo) return false;
   const a = estado.estudo.carreiras.indexOf(car);
   editar((x) => { x.carreiras[a].cenarios.push(novo); });
-  escolher(a, estado.estudo.carreiras[a].cenarios.length - 1, 'estrutura');
+  escolherAmbos(a, estado.estudo.carreiras[a].cenarios.length - 1, 'estrutura');
   return true;
 }

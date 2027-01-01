@@ -3,6 +3,7 @@
 import { impressaoDigital } from '../dados/estudo-io.js';
 import { exigirEditor } from '../dados/sessao-atual.js';
 import { baixar } from './download.js';
+import { gerarExcelNoWorker } from './excel-cliente.js';
 import { resultadoSensibilidade } from './sensibilidade-estado.js';
 import { selecaoParaExportar } from './pacotes-estado.js';
 import { estado, calcular, estudoAberto, lerEstudoSalvo, marcarExportado, salvarAgora } from './estado.js';
@@ -37,11 +38,21 @@ async function dadosDaExportacao() {
   return { ok: true, estudo, res: pre.res, sensibilidade: resultadoSensibilidade(), pacotesSelecao: selecaoParaExportar(estado.id, estudo), impressao, geradoEm: new Date(), evolucao: evolucaoParaExportar(estudo, edicao), nomeArquivo };
 }
 
-async function exportarExcel() {
+// Pedido em andamento: fechar e reabrir a janela durante a geração não dispara um segundo arquivo.
+let excelEmCurso = null; // { chave, promessa }
+
+function exportarExcel() {
+  const chave = `${estado.id}:${estado.edicao}`;
+  if (excelEmCurso?.chave === chave) return excelEmCurso.promessa;
+  const promessa = gerarEBaixarExcel().finally(() => { if (excelEmCurso?.promessa === promessa) excelEmCurso = null; });
+  excelEmCurso = { chave, promessa };
+  return promessa;
+}
+
+async function gerarEBaixarExcel() {
   const d = await dadosDaExportacao();
   if (!d.ok) return d;
-  const { gerarExcel } = await import('../exportacao/excel.js');
-  const blob = await gerarExcel(d);
+  const blob = await gerarExcelNoWorker(d);
   const nome = d.nomeArquivo('resultados', d.estudo.estudo.nome, 'xlsx', d.impressao, d.geradoEm);
   baixar(nome, blob);
   return { ok: true, mensagem: `Excel gerado: ${nome}.` };
@@ -53,7 +64,7 @@ async function exportarPptx() {
   const [{ gerarPptx }, { carregarLogos }, { carregarPptxGen }, { gerarPngDoGrafico }] = await Promise.all([
     import('../exportacao/pptx.js'), import('../exportacao/logos.js'), import('../externos/pptx.js'), import('./graficos.js'),
   ]);
-  const [PptxGenJS, logos] = await Promise.all([carregarPptxGen(), arquivosDoEstudo(d.estudo).then((arquivos) => carregarLogos({ arquivos }))]);
+  const [PptxGenJS, logos] = await Promise.all([carregarPptxGen(), arquivosDoEstudo(d.estudo, { atualizar: true }).then((arquivos) => carregarLogos({ arquivos }))]);
   const { blob, avisos } = await gerarPptx({ ...d, desenhar: gerarPngDoGrafico }, { logos, PptxGenJS });
   const nome = d.nomeArquivo('apresentacao', d.estudo.estudo.nome, 'pptx', d.impressao, d.geradoEm);
   baixar(nome, blob);

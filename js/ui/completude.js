@@ -89,6 +89,64 @@ export function estadoDasSecoes(estudo, a, b, erros) {
   return saida;
 }
 
+const ROTULO_ERRO = { proposta: 'Vigência e enquadramento', base: 'Base de servidores' };
+
+/**
+ * O que falta para o estudo ficar completo (CA-4; especificação v2.1, 3.3): fonte única do Painel, de Carreiras, da Base e do
+ * menu. Por carreira, os itens "Falta" do cenário atual (tabela, trilhas, base) e os de cada proposta (tabela, trilhas, com o
+ * nome dela), pelo mesmo critério das seções de Carreiras; depois, os erros de validação juntados por seção. Cada item: { tipo: 'tabela'|'trilhas'|'base'|'erro', a, b (índices; null se não for de uma carreira), secao, titulo,
+ * texto, problemas, precisaReimportar, erro }. Com 2 ou mais carreiras, o título leva o nome dela.
+ */
+export function faltasDoEstudo(estudo, erros) {
+  const varias = estudo.carreiras.length > 1;
+  const comNome = (titulo, a) => (varias && a !== null ? `${titulo}: ${estudo.carreiras[a].nome}` : titulo);
+  const itens = [];
+  estudo.carreiras.forEach((carr, a) => {
+    const atual = Math.max(0, carr.cenarios.findIndex((c) => c.papel === 'atual'));
+    const item = (tipo, b, secao, titulo, texto) => itens.push({ tipo, a, b, secao, titulo: comNome(titulo, a), texto, problemas: 0 });
+    const regrasQueFaltam = (b) => {
+      const est = estadoDasSecoes(estudo, a, b, erros);
+      const nome = b === atual ? null : carr.cenarios[b].nome;
+      const titulo = (t) => (nome ? `${t} (${nome})` : t);
+      const texto = (t) => (nome ? `Na ${nome}: ${t[0].toLowerCase()}${t.slice(1)}` : t);
+      if (est.tabela.estado === 'falta') item('tabela', b, 'tabela', titulo('Tabela de vencimentos'), texto('A tabela ainda tem o valor-base de exemplo (R$ 1.000,00). Troque pelos valores da lei.'));
+      if (est.trilhas.estado === 'falta') item('trilhas', b, 'trilhas', titulo('Trilhas'), texto('Nenhuma trilha ligada. Ligue Progressão, Promoção ou as duas.'));
+    };
+    regrasQueFaltam(atual);
+    if (!carr.base.linhas.length) item('base', atual, null, 'Base de servidores', `Falta importar a planilha de ${carr.nome}.`);
+    carr.cenarios.forEach((c, b) => { if (c.papel === 'proposta') regrasQueFaltam(b); });
+  });
+  const grupos = new Map();
+  for (const e of erros) {
+    const caminho = e.caminho ?? '';
+    const alvo = alvoDoCaminho(caminho);
+    // vigência e enquadramento são editados no cartão da proposta, que vem antes das seções
+    const noCartao = /\.cenarios\[\d+\]\.(inicio_vigencia|enquadramento|inativos_acompanham)/.test(caminho);
+    const secao = noCartao ? 'proposta' : secaoDoCaminho(caminho) ?? (/\.base(\.|\[|$)/.test(caminho) ? 'base' : 'outro');
+    const a = alvo && estudo.carreiras[alvo.a] ? alvo.a : null;
+    const b = a === null ? null : (alvo.b ?? Math.max(0, estudo.carreiras[a].cenarios.findIndex((c) => c.papel === 'atual')));
+    const chave = `${a}|${b}|${secao}`;
+    if (!grupos.has(chave)) grupos.set(chave, { a, b, secao, erros: [] });
+    grupos.get(chave).erros.push(e);
+  }
+  for (const g of grupos.values()) {
+    const proposta = g.a !== null && estudo.carreiras[g.a].cenarios[g.b]?.papel === 'proposta' ? estudo.carreiras[g.a].cenarios[g.b].nome : null;
+    const secao = ROTULO_ERRO[g.secao] ?? SECOES.find((s) => s.id === g.secao)?.titulo.replace(/^\d+\.\s*/, '') ?? 'Problema no estudo';
+    itens.push({
+      tipo: 'erro', a: g.a, b: g.b, secao: g.secao, titulo: comNome(proposta ? `${secao} (${proposta})` : secao, g.a),
+      texto: g.erros[0].mensagem, problemas: g.erros.length, erro: g.erros[0],
+    });
+  }
+  return itens;
+}
+
+/** Marcas de "Falta" do menu (Carreiras e Base de servidores), pela mesma lista. */
+export function marcasDeFalta(estudo, erros) {
+  const itens = faltasDoEstudo(estudo, erros);
+  const daBase = (i) => i.tipo === 'base' || i.secao === 'base';
+  return { carreiras: itens.some((i) => !daBase(i)), base: itens.some(daBase) };
+}
+
 /** Descrição curta de cada seção, para a lista de pré-requisitos da Base (o que a planilha precisa trazer). */
 export function prerequisitosDaBase(estudo, a, erros) {
   const carr = estudo.carreiras[a];
@@ -196,6 +254,14 @@ export function prerequisitosDaBase(estudo, a, erros) {
       texto: 'A coluna meses_ate_aposentadoria é opcional: uma contagem de meses (0 a 720) calculada pelo RH, sem datas. 0 = já cumpriu a regra; vazia = não se aposenta no horizonte.',
       bloqueia: est.movimentacao.estado === 'erro',
     });
+  }
+  // O que falta numa proposta não impede importar a base (não bloqueia), mas a Base diz o mesmo que o Painel e o menu.
+  const propostas = faltasDoEstudo(estudo, erros).filter((f) => f.a === a && f.b !== b && (f.tipo === 'tabela' || f.tipo === 'trilhas'));
+  for (const f of propostas) {
+    const it = itens.find((x) => x.id === (f.tipo === 'tabela' ? 'estrutura' : 'trilhas'));
+    if (it.estado === 'erro') continue;
+    if (it.estado === 'pronto') { it.estado = 'falta'; it.destino = { b: f.b, secao: f.secao }; }
+    it.aviso = [it.aviso, f.texto].filter(Boolean).join(' ');
   }
   return itens;
 }

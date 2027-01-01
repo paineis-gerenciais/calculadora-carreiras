@@ -17,6 +17,10 @@ export const FORMATOS = { dinheiro: '#,##0.00', num2: '#,##0.00', num4: '#,##0.0
 const CONTROLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g;
 const limpo = (t) => String(t).replace(CONTROLE, '');
 
+// Célula com estilo de fonte ou fundo leva a família escrita: sem ela saía em outra fonte que a das demais. A fonte padrão do
+// arquivo continua como está (dá-la a todas as células aumentaria o XML e faria a biblioteca compactar em Worker).
+const comFonte = (x) => (x.fontWeight || x.textColor || x.backgroundColor ? { ...x, fontFamily: 'Calibri' } : x);
+
 function celula(c) {
   if (c === null || c === undefined || c === '') return null;
   if (typeof c === 'number') return Number.isFinite(c) ? { value: c, type: Number, format: FORMATOS.dinheiro } : null;
@@ -26,7 +30,7 @@ function celula(c) {
     const x = { value: c.numero, type: Number, format: FORMATOS[c.formato ?? 'dinheiro'] ?? FORMATOS.dinheiro };
     if (c.negrito) x.fontWeight = 'bold';
     if (c.fundo) x.backgroundColor = c.fundo;
-    return x;
+    return comFonte(x);
   }
   const texto = c.texto === null || c.texto === undefined || c.texto === '' ? null : limpo(c.texto);
   if (texto === null) return null;
@@ -35,7 +39,7 @@ function celula(c) {
   if (c.fundo) x.backgroundColor = c.fundo;
   if (c.cor) x.textColor = c.cor;
   if (c.quebra) x.wrap = true;
-  return x;
+  return comFonte(x);
 }
 
 const nomeAba = (n) => limpo(n).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);

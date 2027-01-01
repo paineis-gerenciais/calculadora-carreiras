@@ -1,6 +1,7 @@
 // T5. Projeção da base e comparação proposta × atual (F3, F4; CA-07, CA-09 a CA-16): resumo, quatro visões com gráfico e
 // tabela de valores exatos, parâmetros do estudo e duplicação de cenário. Os números vêm do motor e das agregações
 // (motor/agregacoes.js): a tela só apresenta.
+import { ligarGradeDeValores } from '../grade-teclado.js';
 import { decomposicaoInativos } from './painel.js';
 import { blocoInativosAParte } from './resultado-v2.js';
 import { acumulado, impacto, janela12, porExercicio, relativo } from '../../motor/agregacoes.js';
@@ -15,7 +16,7 @@ import { valoresMemoria } from '../memoria-painel.js';
 import { MAX_PROPOSTAS, cenarioDuplicado } from '../modelo.js';
 import { avisoCarreirasPequenas } from './resultado-v2.js';
 import { prepararResultado } from './calculo-ui.js';
-import { selecionarCenario } from './carreiras.js';
+import { escolherAmbos } from '../selecao.js';
 import { dialogoParametros } from './parametros-dialogo.js';
 
 const pj = { estudo: null, a: 0, visao: 'custo', ocultos: new Set() };
@@ -119,7 +120,7 @@ export async function telaProjecao(container, ctx) {
         const novo = cenarioDuplicado(estado.estudo, car, origem.id);
         if (!novo) return;
         editar((x) => { x.carreiras[pj.a].cenarios.push(novo); });
-        selecionarCenario(pj.a, estado.estudo.carreiras[pj.a].cenarios.length - 1, 'estrutura');
+        escolherAmbos(pj.a, estado.estudo.carreiras[pj.a].cenarios.length - 1, 'estrutura');
         ctx.irPara('carreiras');
       },
     });
@@ -287,9 +288,13 @@ export async function telaProjecao(container, ctx) {
         mem(reais(c.mensal.total[i]), { cen: c.id, carr: carreira.id, ex: anoDoMes(i), mes: m, comp: 'total' }),
         janelas[k][i] === null ? '-' : mem(reais(janelas[k][i]), { cen: c.id, carr: carreira.id, ex: anoDoMes(i), mes: m, mesDe: resultado.meses[i - 11], comp: 'total' }),
       ])]);
+      // Um botão por valor (centenas ou milhares): a tabela é uma parada de Tab só, com setas por dentro (grade-teclado.js).
+      const mensal = tabela({ legenda: legendaFic('Custo mensal e janela móvel de 12 meses (R$)'), colunas: cols, linhas, classe: 'tabela-longa' });
+      ligarGradeDeValores(mensal);
       painel.append(secao('Mensal e janelas de 12 meses',
         criar('p', { class: 'small' }, 'A janela de 12 meses fica disponível a partir do 12º mês projetado; nos 11 primeiros meses a tela mostra "-", nunca zero.'),
-        graf, tabela({ legenda: legendaFic('Custo mensal e janela móvel de 12 meses (R$)'), colunas: cols, linhas, classe: 'tabela-longa' })));
+        criar('p', { class: 'small muted' }, 'Pelo teclado, a tabela é uma parada de Tab: as setas andam entre os valores, Home e End vão às pontas da linha, Ctrl+Home e Ctrl+End às pontas da tabela, e Enter abre a Memória de Cálculo.'),
+        graf, mensal));
     }
   }
 

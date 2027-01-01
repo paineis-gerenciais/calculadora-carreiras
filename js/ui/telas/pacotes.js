@@ -2,6 +2,7 @@
 // grupos (definida uma vez no estudo, até 3 níveis), os pacotes (até 10; cada um escolhe o cenário de cada carreira) e o resultado, com a
 // comparação de dois pacotes. Tudo é guardado no estudo; o resultado nunca é gravado. Só o Editor muda grupos e pacotes; o Leitor vê e compara.
 // A proteção de grupos pequenos é do motor: esta tela só desenha o que ele devolve.
+import { comAjuda } from '../ajuda.js';
 import { kDoEstudo } from '../../motor/protecao.js';
 import { validarPacotes } from '../../motor/pacotes.js';
 import { botao, campo, confirmar, faixa, razao, selo, vazio, anunciar } from '../componentes.js';
@@ -40,7 +41,7 @@ export async function telaPacotes(container) {
   sincronizarRascunho();
   let viva = true;
 
-  const intro = criar('div', { class: 'cartao cartao-v2' }, criar('h2', { id: 'h-pac' }, 'Pacotes por grupo'),
+  const intro = criar('div', { class: 'cartao cartao-v2' }, comAjuda(criar('h2', { id: 'h-pac' }, 'Pacotes por grupo'), 'pacotes'),
     criar('p', {}, FRASE_PACOTES), criar('p', { class: 'small muted' }, NOTA_PROTECAO));
   const gruposNo = criar('section', { class: 'cartao cartao-v2', 'aria-labelledby': 'h-pac-grupos' });
   const pacotesNo = criar('section', { class: 'cartao cartao-v2', 'aria-labelledby': 'h-pac-lista' });

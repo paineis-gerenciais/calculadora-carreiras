@@ -32,6 +32,11 @@ export function camposAlterados(antes, depois) {
   if (ac.length === dc.length && ac.every((c, i) => c?.id === dc[i]?.id) === false && !saida.has('carreiras')) saida.add('carreiras'); // só mudou a ordem
   let lista = [...saida].filter((c) => CAMPO_RE.test(c) && c.length <= MAX_TAMANHO_CAMPO).sort();
   if (lista.length > MAX_CAMPOS_TRILHA) lista = [...new Set(lista.map((c) => c.replace(/(\])\..*$/, '$1')))].sort();
+  // AC-2: ainda demais, as carreiras viram `carreiras`, e o corte abaixo nunca a retira: nenhuma carreira some sem aviso.
+  if (lista.length > MAX_CAMPOS_TRILHA) lista = [...new Set(lista.map((c) => (c.startsWith('carreiras[') ? 'carreiras' : c)))].sort();
+  if (lista.length > MAX_CAMPOS_TRILHA && lista.includes('carreiras')) {
+    return [...lista.filter((c) => c !== 'carreiras').slice(0, MAX_CAMPOS_TRILHA - 1), 'carreiras'].sort();
+  }
   return lista.slice(0, MAX_CAMPOS_TRILHA);
 }
 

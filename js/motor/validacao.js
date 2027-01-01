@@ -399,14 +399,17 @@ function validarVersoes(V, versoes, caminho, info, cargas = [], rotulo = "cenár
       v.tabelas.forEach((t, k) => {
         const ct = `${c}.tabelas[${k}]`;
         if (!V.objeto(t, ct, ["carga_horaria", "modo", "gerador", "valores"], ["carga_horaria", "modo"])) return;
-        if (cargas.length === 0) {
+        if (cargas === null) {
+          // a lista de cargas da carreira está errada (já relatado): as cargas das tabelas não têm com o que ser comparadas
+        } else if (cargas.length === 0) {
           if (t.carga_horaria !== null) V.erro("CARGA_HORARIA_INVALIDA", `${ct}.carga_horaria: a carreira não tem tabelas por carga (deixe nulo).`, `${ct}.carga_horaria`);
         } else if (!Number.isSafeInteger(t.carga_horaria) || !cargas.includes(t.carga_horaria)) {
-          V.erro("CARGA_HORARIA_INVALIDA", `${ct}.carga_horaria: ${t.carga_horaria === null ? "informe a carga" : `${String(t.carga_horaria).slice(0, 12)} h não é uma das cargas da carreira`} (${cargas.join(", ")}).`, `${ct}.carga_horaria`);
+          V.erro("CARGA_HORARIA_INVALIDA", `${ct}.carga_horaria: ${t.carga_horaria === null ? "informe a carga" : `${citar(t.carga_horaria)} h não é uma das cargas da carreira`} (${cargas.join(", ")}).`, `${ct}.carga_horaria`);
         } else if (vistas.has(t.carga_horaria)) V.erro("VALOR_DUPLICADO", `${ct}.carga_horaria: já existe tabela da carga de ${t.carga_horaria} h nesta versão.`, `${ct}.carga_horaria`);
         else vistas.add(t.carga_horaria);
         validarCorpoTabela(V, t, ct, info);
       });
+      if (cargas === null) return;
       if (cargas.length === 0 ? v.tabelas.length !== 1 : false) V.erro("FORMATO_INVALIDO", `${c}.tabelas: sem cargas na carreira, a versão traz uma tabela só.`, `${c}.tabelas`);
       else for (const h of cargas) if (!vistas.has(h)) faltaCarga(h);
       return;
@@ -414,7 +417,7 @@ function validarVersoes(V, versoes, caminho, info, cargas = [], rotulo = "cenár
     if (v.carga_horaria !== null) {
       V.erro("VALOR_FORA_DO_LIMITE", `${c}.carga_horaria: na forma antiga a versão tem uma tabela só (carga nula); para tabelas por carga horária use "tabelas".`, `${c}.carga_horaria`);
     }
-    if (cargas.length > 0) for (const h of cargas) faltaCarga(h);
+    if (cargas !== null) for (const h of cargas) faltaCarga(h);
     validarCorpoTabela(V, v, c, info);
   });
   return lista;
@@ -995,7 +998,9 @@ export function validarEstudo(doc, { paraCalculo = false } = {}) {
 /** Campos da carreira que a v2 acrescenta (#14 e #27): cargas horárias, unidade do valor e horas-aula por mês de cada carga. */
 function validarCarreiraV2(V, carr, c) {
   let cargas = [];
-  if (Object.hasOwn(carr, "cargas_horarias") && V.lista(carr.cargas_horarias, `${c}.cargas_horarias`, 0, LIMITES.cargasPorCarreira)) {
+  let cargasComErro = false; // o que depende da lista de cargas não é conferido: só a mensagem da causa aparece (#496, D3)
+  if (Object.hasOwn(carr, "cargas_horarias") && !V.lista(carr.cargas_horarias, `${c}.cargas_horarias`, 0, LIMITES.cargasPorCarreira)) cargasComErro = true;
+  else if (Object.hasOwn(carr, "cargas_horarias")) {
     const vistos = new Set();
     let ok = true;
     carr.cargas_horarias.forEach((h, i) => {
@@ -1006,22 +1011,26 @@ function validarCarreiraV2(V, carr, c) {
       } else vistos.add(h);
     });
     if (ok) cargas = carr.cargas_horarias.slice();
+    else cargasComErro = true;
   }
   let unidade = "mensal";
   if (Object.hasOwn(carr, "unidade_valor") && V.enumeracao(carr.unidade_valor, `${c}.unidade_valor`, ["mensal", "hora_aula"])) unidade = carr.unidade_valor;
   const ch = `${c}.horas_aula_mes`;
   const U = (msg, cam = ch) => V.erro("UNIDADE_INVALIDA", `${cam}: ${msg}.`, cam);
-  if (unidade === "hora_aula") {
+  if (unidade === "hora_aula" && cargasComErro) {
+    // B1: o tamanho da lista continua limitado, mesmo sem as cargas para conferir os itens
+    if (Array.isArray(carr.horas_aula_mes)) V.lista(carr.horas_aula_mes, ch, 0, LIMITES.cargasPorCarreira);
+  } else if (unidade === "hora_aula") {
     if (cargas.length === 0) U("unidade hora-aula exige tabelas por carga horária (cadastre as cargas)", `${c}.unidade_valor`);
     else {
       const lista = Object.hasOwn(carr, "horas_aula_mes") && Array.isArray(carr.horas_aula_mes) ? carr.horas_aula_mes : null;
       if (lista === null) for (const h of cargas) U(`informe as horas-aula por mês da carga de ${h} h`);
-      else {
+      else if (V.lista(lista, ch, 0, LIMITES.cargasPorCarreira)) {
         const dadas = new Map();
         lista.forEach((it, i) => {
           const ci = `${ch}[${i}]`;
           if (!V.objeto(it, ci, ["carga_horaria", "horas"])) return;
-          if (!cargas.includes(it.carga_horaria)) U(`a carga ${String(it.carga_horaria).slice(0, 12)} h não é uma das cargas da carreira`, `${ci}.carga_horaria`);
+          if (!cargas.includes(it.carga_horaria)) U(`a carga ${citar(it.carga_horaria)} h não é uma das cargas da carreira`, `${ci}.carga_horaria`);
           else if (dadas.has(it.carga_horaria)) V.erro("VALOR_DUPLICADO", `${ci}.carga_horaria: a carga de ${it.carga_horaria} h se repete.`, `${ci}.carga_horaria`);
           else dadas.set(it.carga_horaria, it.horas);
           if (!dinheiroValido(it.horas) || centavosDeTexto(it.horas) <= 0n || centavosDeTexto(it.horas) > BigInt(LIMITES.horasAulaMax * 100)) {
@@ -1034,7 +1043,7 @@ function validarCarreiraV2(V, carr, c) {
   } else if (Object.hasOwn(carr, "horas_aula_mes") && carr.horas_aula_mes !== null) {
     U("as horas-aula só valem com a unidade hora-aula (deixe nulo)");
   }
-  return { cargas, unidade };
+  return { cargas: cargasComErro ? null : cargas, unidade };
 }
 
 /** Suspensões da contagem da carreira (#24; regras v2, seção 11.1): até 3, valem para todos os cenários. `ids` = ids de trilha de qualquer cenário. */
@@ -1212,6 +1221,19 @@ function validarCarreiras(V, doc, paraCalculo) {
           checar(info.atual, P + 1);
           for (const p of info.propostas) checar(p, indiceMes(p.cen.inicio_vigencia));
         });
+        // Proposta que começa depois do fim do período (ex.: outra proposta, 3 anos ou mais antes, define o começo da conta): não há
+        // mês em que ela valha. No cálculo é erro, com o que fazer; em edição é aviso, para o estudo continuar abrindo e gravando.
+        const fim = P + h.n;
+        for (const info of infos) {
+          for (const p of info.propostas) {
+            const v = indiceMes(p.cen.inicio_vigencia);
+            if (v <= fim) continue;
+            const anos = Math.floor(v / 12) - h.E0 + 1;
+            const caminho = `${p.caminho}.inicio_vigencia`;
+            const saida = anos <= LIMITES.exerciciosMax ? `aumente o número de exercícios do estudo para ${anos} ou mais, ou antecipe a vigência` : "antecipe a vigência";
+            V[paraCalculo ? "erro" : "aviso"]("VIGENCIA_INVALIDA", `${caminho}: a proposta ${citar(p.cen.nome)} começa em ${p.cen.inicio_vigencia}, depois do fim do período do estudo (${textoMes(fim)}); ${saida}.`, caminho);
+          }
+        }
       }
     }
   }

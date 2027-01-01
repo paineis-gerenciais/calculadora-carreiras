@@ -12,7 +12,7 @@ import { humanizarConta } from '../ui/lrf-formato.js';
 import { porExercicio } from '../motor/agregacoes.js';
 import {
   avisoGrupoPequeno, COMP_SOMAVEIS, linhaPodeAparecer, quantidadesDaBase, FRASE_USO, LIMITE_CONTAS_DOCUMENTO, LIMITE_MARCADAS, VERSAO_APP, VERSAO_ESPECIFICACAO,
-  NOME_INATIVOS_A_PARTE, nomeInativos, linhasDosInativos, fonteAParte, fonteTemBlocoInativos, amostraDaBase, baseIdDe, fonteTemInativos, componentesDoMes, contaDoMes, deltaDe, deltaEmReais, indiceNos, infoLinha, nomeComp, resultadoComLinhas, valorDe,
+  NOME_INATIVOS_A_PARTE, nomeInativos, linhasDosInativos, fonteAParte, fonteTemBlocoInativos, amostraDaBase, baseIdDe, fonteTemInativos, componentesDoMes, insumosDoMes, contaDoMes, deltaDe, deltaEmReais, indiceNos, infoLinha, nomeComp, resultadoComLinhas, valorDe,
 } from './memoria-dados.js';
 
 /** Linhas da base de inativos com conta escrita no relatório. */
@@ -109,7 +109,7 @@ export function extrairRastro(f, memoria, alvos) {
         const partes = bases.map((b) => componentesDoMes(nos, b, mes));
         const c = partes.length === 1 ? partes[0] : (partes.some((x) => x === null) ? null
           : Object.fromEntries(['total', ...COMP_SOMAVEIS].map((k) => [k, partes.reduce((s, x) => s + x[k], 0)])));
-        return { mes, ex: f.res.exercicios.find((e) => t >= e.inicio && t <= e.fim).ano, ...c };
+        return { mes, ex: f.res.exercicios.find((e) => t >= e.inicio && t <= e.fim).ano, ...c, insumos: insumosDoMes(nos, bases, mes) };
       });
       const contas = {};
       for (const mes of [...a.meses, ...(a.mesesExtras ?? [])]) {

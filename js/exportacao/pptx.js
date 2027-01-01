@@ -17,7 +17,7 @@ import { montarSelecao } from '../ui/pacotes-estado.js';
 import { avisosDoNo, dinheiro as dinPac, nomeDoNo, pct as pctPac } from '../ui/pacotes-formato.js';
 import { abreviar, avisoAConferir, carreiraPrincipal, cenariosDe, indiceVigencia, premissasResumidas, tabelaImpacto } from './dados.js';
 import {
-  agregadoAnual, componentesAnuais, dadosImpacto, seriesComposicao, specComponentes, specComposicao, specCusto, specEvolucao, specImpacto, dinheiroNaUnidade, unidadeTornado,
+  agregadoAnual, componentesAnuais, dadosImpacto, seriesComposicao, specComponentes, specComposicao, specCusto, specEvolucao, specImpacto, dinheiroNaUnidade, unidadeTornado, corEMarcaDoCenario,
 } from './graficos.js';
 
 // Tokens (tokens.css), sem "#".
@@ -125,13 +125,20 @@ class Construtor {
   }
 }
 
-function celulaTab(texto, { num = false, negrito = false, fundo = null } = {}) {
+/** `cenario` (índice na carreira): cabeçalho com a cor e a marca fixas do cenário (CA-9), sempre com o nome escrito. */
+function celulaTab(texto, { num = false, negrito = false, fundo = null, cenario = null } = {}) {
   const o = { fontFace: FONTE, fontSize: 14, color: COR.ink, align: num ? 'right' : 'left', valign: 'middle', bold: negrito, lang: 'pt-BR' };
   if (fundo) o.fill = { color: fundo };
-  return { text: texto, options: o };
+  if (cenario === null) return { text: texto, options: o };
+  const { cor, marca } = corEMarcaDoCenario(cenario);
+  o.color = cor.slice(1).toUpperCase();
+  return { text: `${marca} ${texto}`, options: o };
 }
 
-function nomeCurto(t, max = 30) { return abreviar(t, max); }
+/** Nome em título e legenda: sem o "(Dados fictícios)" do fim, que o selo de cada slide já diz, e cortado em `max`. */
+function nomeCurto(t, max = 30) { return abreviar(String(t).replace(/\s*\(Dados fictícios\)\s*$/i, '') || t, max); }
+/** Nome da proposta no título: mais curto quando o título leva também o nome da carreira, para o valor não ser cortado. */
+const nomeProp = (c, nome) => nomeCurto(nome, c.m.daCarreira ? 18 : 30);
 
 // ----------------------------------------------------------------------------------------------------- slides
 
@@ -179,7 +186,7 @@ function tabelaDeImpacto(c, { atual, proposta, res }) {
   const todos = [...t.linhas.flatMap((l) => [l.atual, l.proposta, l.dif, l.acum]), t.total.atual, t.total.proposta, t.total.dif, t.total.acum];
   const { fmt, unidade } = formatadorDeTabela(todos);
   const cabecalho = ['Exercício', 'Meses', `Atual (${unidade})`, `${nomeP} (${unidade})`, `Diferença (${unidade})`, `Acumulado (${unidade})`]
-    .map((h) => celulaTab(h, { negrito: true, fundo: COR.accentSoft, num: h !== 'Exercício' }));
+    .map((h, i) => celulaTab(h, { negrito: true, fundo: COR.accentSoft, num: h !== 'Exercício', cenario: i === 2 ? 0 : i === 3 ? proposta.estilo : null }));
   const corpo = linhas.map((l) => [
     celulaTab(String(l.ano)),
     celulaTab(l.mesesImpacto > 0 && l.mesesImpacto < l.meses ? `${l.meses} (${l.mesesImpacto} com impacto)` : String(l.meses), { num: true }),
@@ -200,12 +207,12 @@ function slideTabela(c, ctx) {
     const todos = exAt.map((x) => x.valor);
     const { fmt, unidade } = formatadorDeTabela(todos);
     const s = c.novo({
-      titulo: `O cenário atual custa ${mi(exAt[exAt.length - 1].valor)} em ${exAt[exAt.length - 1].ano}; não há proposta para comparar`,
-      nota: c.m.notaFonte,
+      titulo: `${c.m.daCarreira}O cenário atual custa ${mi(exAt[exAt.length - 1].valor)} em ${exAt[exAt.length - 1].ano}; não há proposta para comparar`,
+      nota: c.m.notaCarreira,
     });
     const corpo = linhas.map((l) => [celulaTab(String(l.ano)), celulaTab(String(l.meses), { num: true }), celulaTab(fmt(l.valor), { num: true })]);
     s.addTable([
-      ['Exercício', 'Meses', `Atual (${unidade})`].map((h) => celulaTab(h, { negrito: true, fundo: COR.accentSoft, num: h !== 'Exercício' })), ...corpo,
+      ['Exercício', 'Meses', `Atual (${unidade})`].map((h, i) => celulaTab(h, { negrito: true, fundo: COR.accentSoft, num: h !== 'Exercício', cenario: i === 2 ? 0 : null })), ...corpo,
       ['Total', String(soma(exAt.map((x) => x.meses))), fmt(soma(todos))].map((x, i) => celulaTab(x, { negrito: true, fundo: COR.accentTint, num: i > 0 })),
     ], { x: MARGEM, y: 2.2, w: LARGURA_UTIL, colW: [3, 3, 6.33], rowH: 0.4, border: { type: 'solid', pt: 0.5, color: COR.borda } });
     return;
@@ -214,8 +221,8 @@ function slideTabela(c, ctx) {
   const lv = t.linhas[vig];
   const sinal = (v) => (v >= 0 ? 'a mais' : 'a menos');
   const s = c.novo({
-    titulo: `${nomeCurto(p.nome)} custa ${mi(lv.dif)} ${sinal(lv.dif)} em ${lv.ano} e ${mi(t.total.acum)} ${sinal(t.total.acum)} acumulados até ${res.exercicios[res.exercicios.length - 1].ano}`,
-    nota: c.m.notaFonte,
+    titulo: `${c.m.daCarreira}${nomeProp(c, p.nome)} custa ${mi(lv.dif)} ${sinal(lv.dif)} em ${lv.ano} e ${mi(t.total.acum)} ${sinal(t.total.acum)} acumulados até ${res.exercicios[res.exercicios.length - 1].ano}`,
+    nota: c.m.notaCarreira,
   });
   s.addTable(linhas, { x: MARGEM, y: 2.2, w: LARGURA_UTIL, colW: [1.4, 2.4, 2.1, 2.1, 2.2, 2.13], rowH: 0.4, border: { type: 'solid', pt: 0.5, color: COR.borda } });
   if (cortou) {
@@ -231,9 +238,9 @@ async function slideCusto(c, ctx) {
   const ano = res.exercicios[fim].ano;
   const valorFim = (cen) => porExercicio(cen.mensal.total, res)[fim].valor;
   const titulo = propostas.length
-    ? `O custo anual de ${nomeCurto(propostas[0].nome)} chega a ${mi(valorFim(propostas[0]))} em ${ano}, contra ${mi(valorFim(atual))} no cenário atual`
-    : `O custo anual do cenário atual vai de ${mi(porExercicio(atual.mensal.total, res)[0].valor)} em ${res.exercicios[0].ano} a ${mi(valorFim(atual))} em ${ano}`;
-  const s = c.novo({ titulo, nota: c.m.notaFonte });
+    ? `${c.m.daCarreira}O custo anual de ${nomeProp(c, propostas[0].nome)} chega a ${mi(valorFim(propostas[0]))} em ${ano}, contra ${mi(valorFim(atual))} no cenário atual`
+    : `${c.m.daCarreira}O custo anual do cenário atual vai de ${mi(porExercicio(atual.mensal.total, res)[0].valor)} em ${res.exercicios[0].ano} a ${mi(valorFim(atual))} em ${ano}`;
+  const s = c.novo({ titulo, nota: c.m.notaCarreira });
   await c.imagem(s, spec, { x: MARGEM, y: 2.2, w: LARGURA_UTIL, h: 4.4 });
   const dec = decomposicao(atual);
   if (dec) { // aposentadoria por regra: o total soma os inativos gerados; a queda dos ativos não é economia
@@ -258,7 +265,7 @@ function slideInativosAParte(c, ctx) {
   if (!p || !blocoAParte(p)) {
     const exAt = porExercicio(atual.mensal.inativos, res).map((x) => x.valor);
     const { fmt, unidade } = formatadorDeTabela(exAt);
-    const s = c.novo({ titulo: `Inativos e pensionistas (conta à parte): ${mi(exAt[fim])} em ${res.exercicios[fim].ano}, sem somar aos ativos`, nota: c.m.notaFonte });
+    const s = c.novo({ titulo: `${c.m.daCarreira}Inativos e pensionistas (conta à parte): ${mi(exAt[fim])} em ${res.exercicios[fim].ano}, sem somar aos ativos`, nota: c.m.notaCarreira });
     const corpo = res.exercicios.slice(0, MAX_LINHAS_TABELA).map((ex, i) => [celulaTab(String(ex.ano)), celulaTab(String(ex.meses), { num: true }), celulaTab(fmt(exAt[i]), { num: true })]);
     s.addTable([['Exercício', 'Meses', `Inativos e pensionistas (${unidade})`].map((h) => celulaTab(h, { negrito: true, fundo: COR.accentSoft, num: h !== 'Exercício' })), ...corpo],
       { x: MARGEM, y: 2.2, w: LARGURA_UTIL, colW: [3, 3, 6.33], rowH: 0.4, border: { type: 'solid', pt: 0.5, color: COR.borda } });
@@ -269,8 +276,8 @@ function slideInativosAParte(c, ctx) {
   const lv = t.linhas[vig];
   const sinal = (v) => (v >= 0 ? 'a mais' : 'a menos');
   const s = c.novo({
-    titulo: `Inativos e pensionistas (conta à parte): ${nomeCurto(p.nome)} custa ${mi(lv.dif)} ${sinal(lv.dif)} em ${lv.ano} e ${mi(t.total.acum)} ${sinal(t.total.acum)} acumulados`,
-    nota: c.m.notaFonte,
+    titulo: `${c.m.daCarreira}Inativos e pensionistas (conta à parte): ${nomeProp(c, p.nome)} custa ${mi(lv.dif)} ${sinal(lv.dif)} em ${lv.ano} e ${mi(t.total.acum)} ${sinal(t.total.acum)} acumulados`,
+    nota: c.m.notaCarreira,
   });
   s.addTable(linhas, { x: MARGEM, y: 2.2, w: LARGURA_UTIL, colW: [1.4, 2.4, 2.1, 2.1, 2.2, 2.13], rowH: 0.4, border: { type: 'solid', pt: 0.5, color: COR.borda } });
   c.texto(s, `${aviso}${cortou ? ' Demais exercícios no arquivo Excel.' : ''}`, { x: MARGEM, y: 6.2, w: LARGURA_UTIL, h: 0.6, fontSize: 12, color: COR.inkSoft, valign: 'middle' });
@@ -296,7 +303,7 @@ function slideLrf(c, ctx) {
   const corpo = calculados.slice(0, maximo).map((q) => [celulaTab(`${mesCurto(q.mes)} (${q.q}º)`), celulaTab(pc(q.cenarios.atual.pctLimite), { num: true }), celulaTab(nomeFaixa(q.cenarios.atual.faixa)),
     ...(comProposta ? [celulaTab(pc(q.cenarios.proposta.pctLimite), { num: true }), celulaTab(nomeFaixa(q.cenarios.proposta.faixa)), celulaTab(reais(q.cenarios.proposta.margemPrudencial), { num: true })] : [])]);
   if (corpo.length) {
-    s.addTable([cab.map((h, i) => celulaTab(h, { negrito: true, fundo: COR.accentSoft, num: h.includes('%') || h.includes('R$') })), ...corpo],
+    s.addTable([cab.map((h, i) => celulaTab(h, { negrito: true, fundo: COR.accentSoft, num: h.includes('%') || h.includes('R$'), cenario: h.startsWith('Atual') ? 0 : h.startsWith('Proposta') ? 1 : null })), ...corpo],
       { x: MARGEM, y: 2.0, w: LARGURA_UTIL, colW: comProposta ? [2.2, 2.0, 1.8, 2.1, 1.8, 2.43] : [4, 4, 4.33], rowH: 0.34, border: { type: 'solid', pt: 0.5, color: COR.borda } });
   }
   const alertas = todosAlertas(ctx.res);
@@ -382,7 +389,7 @@ function slidesPacotes(c) {
 async function slideImpacto(c, ctx) {
   const { res, atual, propostas } = ctx;
   if (!propostas.length) {
-    const s = c.novo({ titulo: 'Esta carreira não tem proposta: não há impacto incremental a mostrar', nota: c.m.notaFonte });
+    const s = c.novo({ titulo: 'Esta carreira não tem proposta: não há impacto incremental a mostrar', nota: c.m.notaCarreira });
     c.texto(s, 'Cadastre uma proposta na tela Carreiras ou duplique um cenário na tela Projeção para comparar com o cenário atual.', {
       x: MARGEM, y: 2.4, w: LARGURA_UTIL, h: 1.2, fontSize: 20, color: COR.inkSoft, valign: 'top',
     });
@@ -396,14 +403,14 @@ async function slideImpacto(c, ctx) {
   let titulo;
   if (dados.length === 1) {
     const v = dados[0].acum[fim];
-    titulo = `O impacto acumulado de ${nomeCurto(dados[0].p.nome)} chega a ${v < 0 ? '-' : ''}${mi(v)} em ${ano}`;
+    titulo = `${c.m.daCarreira}O impacto acumulado de ${nomeProp(c, dados[0].p.nome)} chega a ${v < 0 ? '-' : ''}${mi(v)} em ${ano}`;
   } else {
     const acs = dados.map((d) => d.acum[fim]);
-    titulo = `O impacto acumulado até ${ano} vai de ${milhoes(Math.min(...acs))} a ${milhoes(Math.max(...acs))}, conforme a proposta`;
+    titulo = `${c.m.daCarreira}O impacto acumulado até ${ano} vai de ${milhoes(Math.min(...acs))} a ${milhoes(Math.max(...acs))}, conforme a proposta`;
   }
   const s = c.novo({
     titulo,
-    nota: 'Impacto = proposta menos cenário atual, mesma revisão geral nos dois (art. 16–17 da LRF aplicável; validação do órgão).',
+    nota: c.m.daCarreira ? c.m.notaCarreira : 'Impacto = proposta menos cenário atual, mesma revisão geral nos dois (art. 16–17 da LRF aplicável; validação do órgão).',
   });
   await c.imagem(s, specImpacto(res, dados, c.ficticio), { x: MARGEM, y: 2.2, w: LARGURA_UTIL, h: 4.4 });
 }
@@ -458,10 +465,10 @@ async function slideEvolucao(c) {
   const rotValor = ev.certo ? 'Vencimento da tabela' : 'Valor esperado do vencimento';
   const anos = ev.anos;
   const s = c.novo({
-    titulo: `${rotValor} vai de ${reais(ini)} a ${reais(fim)} em ${anos} ${anos === 1 ? 'ano' : 'anos'}`,
+    titulo: `${c.m.daCarreira && ev.carreiraNome ? `${nomeCurto(ev.carreiraNome, 24)}: ` : ''}${rotValor} vai de ${reais(ini)} a ${reais(fim)} em ${anos} ${anos === 1 ? 'ano' : 'anos'}`,
     nota: `${ev.padrao ? 'Simulação padrão: ingresso' : 'Simulação: início'} em ${ev.posicao.eixo1}-${ev.posicao.eixo2}, ${ev.cenarioNome}. Premissas de êxito e de revisão geral na aba Evolução individual do Excel.`,
   });
-  await c.imagem(s, specEvolucao(r, rotValor, c.ficticio), { x: MARGEM, y: 2.2, w: 8.2, h: 4.4 });
+  await c.imagem(s, specEvolucao(r, rotValor, c.ficticio, ev.cenarioIndice ?? 0), { x: MARGEM, y: 2.2, w: 8.2, h: 4.4 });
   const cartoes = [
     ['Valor inicial', reais(ini)],
     [`Valor após ${anos} ${anos === 1 ? 'ano' : 'anos'}`, reais(fim)],
@@ -485,6 +492,12 @@ export function foraDoCalculo(estudo) {
   const entra = [];
   if (aposenta) entra.push(rpps ? `aposentados gerados pela regra de aposentadoria (provento, 13º e encargos, ${estudo.estudo?.inativos?.modo === 'a_parte' ? 'no bloco dos inativos, à parte' : 'somados ao total'})` : 'aposentadoria por regra (RGPS: o provento sai da conta do ente)');
   if (ingressa) entra.push('ingressos projetados de novos servidores (plano e reposição das saídas)');
+  // Mecanismos da v2.0 que o estudo liga, no atual ou numa proposta: o slide dizia que estavam fora do cálculo.
+  const regras = carr.flatMap((c) => (c.cenarios ?? []).map((x) => x.regras ?? {}));
+  const trilhas = regras.flatMap((r) => r.trilhas ?? []);
+  if (regras.some((r) => r.estagio)) entra.push('estágio probatório');
+  if (trilhas.some((t) => t.apos_topo)) entra.push('ganho depois do topo da carreira');
+  if (trilhas.some((t) => typeof t.primeiro_intersticio_meses === 'number')) entra.push('primeiro interstício diferente dos seguintes');
   const fora = [];
   const temBase = carr.some((c) => c.base_inativos);
   if (temBase) entra.push(`base de inativos e pensionistas (${estudo.estudo?.inativos?.modo === 'a_parte' ? 'conta à parte, sem somar aos ativos' : 'somada ao total'}; sem extinção de benefícios se a taxa for 0%)`);
@@ -504,7 +517,6 @@ function fonteELimites(c) {
   const itens = [
     'No cálculo: tabela salarial, progressão e promoção por trilhas, parcelas, revisão geral, 13º salário, 1/3 de férias e encargos patronais, conforme as premissas.',
     ...foraDoCalculo(c.m.estudo),
-    'Também fora nesta versão: estágio probatório, ganho depois do topo da carreira e primeiro interstício diferente.',
     `Fonte: ${nome}, simulador de carreiras; base de ${c.m.estudo.estudo.mes_posicao}; valores nominais, em R$.`,
     ...(avisoAConferir(c.m.estudo) ? [avisoAConferir(c.m.estudo)] : []),
     FRASE_AVISO,
@@ -516,7 +528,8 @@ function fonteELimites(c) {
   ];
   itens.unshift(...pequenas);
   c.texto(s, itens.map((t, i) => ({ text: t, options: { bullet: { indent: 18 }, breakLine: i < itens.length - 1 } })), {
-    x: MARGEM, y: 2.2, w: LARGURA_UTIL, h: 4.4, fontSize: pequenas.length ? 14 : 18, color: COR.ink, valign: 'top', paraSpaceAfter: 6,
+    x: MARGEM, y: 2.2, w: LARGURA_UTIL, h: 4.4, // com 6 itens ou mais (caso do modelo de Taubaté), 18 pt quase encosta no rodapé: 16 pt deixa folga para nome longo e outra fonte
+    fontSize: pequenas.length ? 14 : itens.length > 5 ? 16 : 18, color: COR.ink, valign: 'top', paraSpaceAfter: 6,
   });
 }
 
@@ -531,10 +544,17 @@ export async function gerarPptx(m, { logos, PptxGenJS }) {
   const { atual, propostas } = cenariosDe(res, car.id);
   const versoes = car.cenarios.find((x) => x.papel === 'atual').regras.versoes.slice().sort((a, b) => (a.inicio_vigencia < b.inicio_vigencia ? -1 : 1));
   const v = versoes[versoes.length - 1];
+  const varias = estudo.carreiras.length > 1;
   const modelo = {
     ...m,
+    // Os slides de custo e impacto mostram uma carreira só: com várias no estudo, o título diz qual é e o rodapé diz que há outras,
+    // para o valor não ser lido como o total (QA da v2.1.0, B1). Vazio com uma carreira.
+    daCarreira: varias ? `${nomeCurto(car.nome, 24)}: ` : '',
+    notaCarreira: varias
+      ? `Só a carreira ${abreviar(car.nome, 45)}, uma das ${estudo.carreiras.length} do estudo; as outras estão no Excel. Base de ${estudo.estudo.mes_posicao}; valores nominais, em R$.` : null,
     notaFonte: `Fonte: ${abreviar(estudo.estudo.nome, 45)}, simulador de carreiras; base de ${estudo.estudo.mes_posicao}; tabela vigente em ${v.inicio_vigencia}; valores nominais, em R$.`,
   };
+  modelo.notaCarreira ??= modelo.notaFonte;
   const c = new Construtor(PptxGenJS, modelo, logos);
   const ctx = { res, atual, propostas };
   capa(c);

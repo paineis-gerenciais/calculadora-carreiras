@@ -6,6 +6,7 @@
 /** Liga (`leitura` = true) ou desliga o modo só leitura em tudo o que está dentro de `raiz`. Pode ser chamada de novo após redesenhar. */
 export function aplicarLeitura(raiz, leitura) {
   for (const c of raiz.querySelectorAll('input, select, textarea, button')) {
+    if (c.hasAttribute?.('data-consulta')) continue; // só muda o que se vê (não grava): continua ligado
     if (leitura) {
       if (!c.disabled) { c.disabled = true; c.dataset.leitura = 'sim'; }
     } else if (c.dataset.leitura === 'sim') {

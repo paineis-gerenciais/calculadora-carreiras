@@ -172,8 +172,8 @@ const pluginRotuloDireto = {
 };
 
 /**
- * Valor de cada barra das séries marcadas com `rotuloValor` (S5, M2): no meio da barra, com halo branco para ler sobre
- * a hachura; acima da barra se ela for baixa demais. Dentro da barra, não encosta na linha do acumulado.
+ * Valor de cada barra das séries marcadas com `rotuloValor` (S5, M2): no meio da barra, em branco na barra cheia e com halo branco
+ * sobre a hachura; acima da barra se ela for baixa demais. Dentro da barra, não encosta na linha do acumulado.
  */
 const pluginRotuloValor = {
   id: 'rotuloValor',
@@ -196,6 +196,10 @@ const pluginRotuloValor = {
         ctx.textBaseline = 'middle';
         const y = dentro ? (barra.y + barra.base) / 2 : barra.y + (v < 0 ? 1 : -1) * t;
         const texto = opcoes.fmt(v, true);
+        if (dentro && typeof d.backgroundColor === 'string') { // barra de cor cheia (cinza, roxo, verde ou laranja, todas escuras): texto branco
+          ctx.fillStyle = '#ffffff'; ctx.fillText(texto, barra.x, y);
+          return;
+        }
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = t * 0.1; ctx.strokeText(texto, barra.x, y);
         ctx.fillStyle = cor('--ink'); ctx.fillText(texto, barra.x, y);
       });
@@ -366,6 +370,8 @@ function montarConfig(spec, ctx2d, { png = false, fonte = 12, escala = 1, largur
       ticks: { color: ink, callback: (v, _i, ticks) => fmtEixo(v, ticks), font: fnt }, grid: { color: grade, lineWidth: escala },
     },
   };
+  // folga no alto para o rótulo direto ficar acima do último ponto, e não sobre a linha (v2.1.0)
+  if (spec.series.some((s) => s.rotuloDireto)) escalas.y.grace = '15%';
   const temY2 = spec.series.some((s) => s.eixo === 'y2');
   if (temY2) escalas.y2 = { position: 'right', ticks: { color: ink, callback: (v, _i, ticks) => fmtEixo(v, ticks), font: fnt }, grid: { drawOnChartArea: false } };
   const plugins = [pluginRotuloFinal, pluginRotuloDireto, pluginRotuloValor, pluginMarcas, ...(spec.rotulosDegrau ? [pluginRotulos] : [])];

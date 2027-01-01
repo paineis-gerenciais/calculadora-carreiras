@@ -6,11 +6,13 @@ import { temAposentadoriaPorRegra, AVISO_A_PARTE_APOSENTADORIA } from './config-
 import { criar, esvaziar, linkRota } from '../dom.js';
 import { carreirasAbaixoDeK, textoAvisoCarreira } from '../../motor/protecao.js';
 import { carreirasInativosPequenos, textoAvisoInativos } from '../../exportacao/inativos-pequenos.js';
-import { assinar, estado, resultadoAtual } from '../estado.js';
+import { assinar, dispensarAvisoPeriodo, estado, resultadoAtual } from '../estado.js';
+import { faltasDoEstudo } from '../completude.js';
+import { mudancaDoPeriodo, periodoDoResultado, sentidoDoImpacto, somando, textoPeriodo } from '../periodo.js';
 import { percentual, reais } from '../formatar.js';
 import { icone } from '../icones.js';
 import { blocoAParte, decomposicao, temBlocoAParte, temInativosNoTotal as temInativos } from '../inativos.js';
-import { escolher, normalizarSelecao, sel } from '../selecao.js';
+import { escolher, escolherCarreira, normalizarSelecao, sel } from '../selecao.js';
 import { BASE_PRECISA_REIMPORTAR, destinoDoErro } from '../validacao-etapa3.js';
 import { carreirasSemBase } from './calculo-ui.js';
 
@@ -45,7 +47,7 @@ export function dadosDoCenario(res) {
 let refocarCarreira = false;
 /**
  * Seleção de carreira dentro da tela (só com 2 ou mais carreiras; senão null). A barra do estudo tem só o seletor de cenário
- * (spec D5); trocar a carreira aqui leva o cenário para o atual e redesenha barra e telas. O foco volta ao campo depois do redesenho.
+ * (spec D5); trocar a carreira aqui leva ao cenário que ela tem no grupo da tela e redesenha barra e telas. O foco volta ao campo depois do redesenho.
  */
 export function campoCarreira({ redesenha = true } = {}) {
   const carreiras = estado.estudo.carreiras;
@@ -54,7 +56,7 @@ export function campoCarreira({ redesenha = true } = {}) {
   const c = campo({
     rotulo: 'Carreira', tipo: 'selecao', valor: String(sel.a), classe: 'campo-curto campo-carreira',
     opcoes: carreiras.map((x, i) => ({ valor: String(i), texto: x.nome })),
-    aoMudar: (v) => { refocarCarreira = redesenha; escolher(Number(v), 0); },
+    aoMudar: (v) => { refocarCarreira = redesenha; escolherCarreira(Number(v)); },
   });
   c.entrada.setAttribute('data-sel-carreira', '');
   if (refocarCarreira) { refocarCarreira = false; queueMicrotask(() => c.entrada.focus()); }
@@ -64,13 +66,42 @@ export function campoCarreira({ redesenha = true } = {}) {
 /** "+ R$ 1,00" ou "R$ -1,00": o sinal de mais só aparece nos valores positivos. */
 export const comSinal = (centavos) => (centavos > 0 ? `+ ${reais(centavos)}` : reais(centavos));
 
-/** Frase do impacto relativo: "Custa 5,62% a mais que o cenário atual…". */
+/** Marca fixa do cenário (CA-9): atual = cinza, quadrado; 1ª proposta = roxo, círculo. `estilo`: posição do cenário na carreira. */
+export function marcaCenario(estilo) {
+  const forma = ['marca-quadrado', 'marca-circulo', 'marca-triangulo', 'marca-losango'][Math.min(estilo, 3)];
+  return criar('span', { class: `marca marca-cen ${forma} serie-${Math.min(estilo, 3)}`, 'aria-hidden': 'true' });
+}
+
+/** Frase do impacto relativo do Modo reunião: "Somando 2027 a 2029 (3 anos), a Proposta 1 custa 5,62% a mais…". */
 export function fraseDoImpacto(d, res) {
-  const n = res.exercicios.length;
-  const t = Number(d.pctTotal);
-  if (d.pctTotal === 'n/d' || !Number.isFinite(t)) return `O custo do cenário atual é zero: o percentual de impacto não se aplica (n/d). Valores em reais abaixo.`;
-  if (t === 0) return `Custa o mesmo que o cenário atual nos ${n} exercícios.`;
-  return `Custa ${percentual(String(Math.abs(t)))} ${t > 0 ? 'a mais' : 'a menos'} que o cenário atual nos ${n} exercícios.`;
+  const inicio = `${somando(res).replace(/^s/, 'S')}, a ${d.proposta.nome} custa`;
+  const { sentido, temPercentual } = sentidoDoImpacto(d.impTotal, d.pctTotal);
+  if (sentido === 'igual') return `${inicio} o mesmo que o cenário atual.`;
+  const quanto = temPercentual ? `${percentual(String(Math.abs(Number(d.pctTotal))))} ` : '';
+  return `${inicio} ${quanto}a ${sentido} que o cenário atual${temPercentual ? '' : ' (percentual não se aplica)'}.`;
+}
+
+/**
+ * Aviso de que o período somado mudou (CA-2), com o antigo, o novo, o motivo e "Entendi" (dispensa na sessão); null sem mudança.
+ * `focoDepois`: seletor do elemento que recebe o foco quando o aviso sai.
+ */
+export function avisoPeriodo({ focoDepois = '.titulo-tela' } = {}) {
+  const m = mudancaDoPeriodo(estado.periodo);
+  if (!m) return null;
+  const entendi = botao('Entendi', {
+    atributos: { 'data-entendi-periodo': '' },
+    aoClicar: () => {
+      dispensarAvisoPeriodo();
+      document.querySelectorAll('[data-aviso-periodo]').forEach((n) => n.remove());
+      document.querySelector(focoDepois)?.focus();
+    },
+  });
+  // texto num bloco e o botão ao lado (como no protótipo)
+  const f = faixa('aviso', criar('p', {}, criar('strong', {}, `O período somado mudou: era ${m.antes} e agora é ${m.depois}.`),
+    m.motivo ? ` Motivo: ${m.motivo}.` : null, ' Os totais antigo e novo somam períodos diferentes e não se comparam direto.'), entendi);
+  f.setAttribute('role', 'status');
+  f.setAttribute('data-aviso-periodo', '');
+  return f;
 }
 
 /**
@@ -80,11 +111,15 @@ export function fraseDoImpacto(d, res) {
 export function tabelaResumo(res, d, mem, { legenda }) {
   const carr = d.carreira.id;
   const comProposta = Boolean(d.proposta);
-  const cols = ['Exercício', 'Cenário atual', ...(comProposta ? [d.proposta.nome, 'Impacto', '%'] : [])];
-  const cabecalho = criar('tr', {}, cols.map((c, i) => criar('th', { scope: 'col', class: i > 0 ? 'n' : null }, c)));
+  const cabecalho = criar('tr', {}, criar('th', { scope: 'col' }, 'Exercício'),
+    criar('th', { scope: 'col', class: 'n' }, marcaCenario(d.atual.estilo), 'Cenário atual'),
+    comProposta ? [criar('th', { scope: 'col', class: 'n' }, marcaCenario(d.proposta.estilo), d.proposta.nome),
+      criar('th', { scope: 'col', class: 'n' }, 'Impacto'), criar('th', { scope: 'col', class: 'n' }, '%')] : null);
   const celula = (rotulo, conteudo, classe = null) => criar('td', { class: ['n', classe].filter(Boolean).join(' '), 'data-rotulo': rotulo }, conteudo);
+  const anoDaVigencia = comProposta && d.inicioVigencia ? Number(d.inicioVigencia.slice(0, 4)) : null;
   const linhas = res.exercicios.map((ex, i) => {
-    const tds = [criar('th', { scope: 'row', 'data-rotulo': 'Exercício' }, String(ex.ano)),
+    const antes = anoDaVigencia !== null && ex.ano < anoDaVigencia;
+    const tds = [criar('th', { scope: 'row', 'data-rotulo': 'Exercício' }, String(ex.ano), antes ? criar('span', { class: 'small muted' }, ' (antes da vigência)') : null),
       celula('Cenário atual', mem(reais(d.exAtual[i]), { cen: d.atual.id, carr, ex: ex.ano, comp: 'total' }))];
     if (comProposta) {
       tds.push(celula(d.proposta.nome, mem(reais(d.exProp[i]), { cen: d.proposta.id, carr, ex: ex.ano, comp: 'total' })),
@@ -93,7 +128,7 @@ export function tabelaResumo(res, d, mem, { legenda }) {
     }
     return criar('tr', {}, tds);
   });
-  const tot = [criar('th', { scope: 'row', 'data-rotulo': 'Exercício' }, 'Horizonte'),
+  const tot = [criar('th', { scope: 'row', 'data-rotulo': 'Exercício' }, `Total de ${textoPeriodo(periodoDoResultado(res))}`),
     celula('Cenário atual', mem(reais(d.totalAtual), { cen: d.atual.id, carr, ex: null, comp: 'total' }))];
   if (comProposta) {
     tot.push(celula(d.proposta.nome, mem(reais(d.totalProp), { cen: d.proposta.id, carr, ex: null, comp: 'total' })),
@@ -101,7 +136,7 @@ export function tabelaResumo(res, d, mem, { legenda }) {
       celula('%', mem(percentual(d.pctTotal), { medida: 'pct', cen: d.proposta.id, carr, ex: null })));
   }
   return criar('table', { class: 'tabela-resumo' },
-    criar('caption', { class: 'so-leitor' }, legenda),
+    criar('caption', { class: 'so-leitor' }, `${legenda}, ${somando(res)}`),
     criar('thead', {}, cabecalho), criar('tbody', {}, linhas), criar('tfoot', {}, criar('tr', { class: 'total' }, tot)));
 }
 
@@ -145,19 +180,21 @@ export function avisoCarreirasPequenas(soCarreiraId = null) {
  * passo pendente leva o selo "Próximo passo". `acoes`: { novaProposta(), reuniao(), exportar() }.
  */
 export function proximosPassos(acoes) {
-  const regrasOk = estado.validacao.ok;
+  const faltas = faltasDoEstudo(estado.estudo, estado.validacao.erros);
+  const regrasOk = estado.validacao.ok && !faltas.some((f) => f.tipo === 'tabela' || f.tipo === 'trilhas');
   const semBase = carreirasSemBase();
   const baseOk = semBase.length === 0;
-  const temProposta = estado.estudo.carreiras.some((c) => c.cenarios.some((x) => x.papel === 'proposta'));
+  // da carreira em uso, como o destaque: outra carreira com proposta não deixa esta "Pronta"
+  const temProposta = estado.estudo.carreiras[normalizarSelecao().a].cenarios.some((x) => x.papel === 'proposta');
   const n = estado.estudo.carreiras.length;
-  const calculavel = regrasOk && baseOk;
+  const calculavel = estado.validacao.ok && baseOk;
   const passos = [
     { id: 'regras', titulo: 'Regras da carreira', ok: regrasOk, ic: 'carreiras',
-      texto: regrasOk ? `${n} ${n === 1 ? 'carreira cadastrada' : 'carreiras cadastradas'}, tabelas e trilhas conferidas.` : estado.validacao.erros[0]?.codigo === BASE_PRECISA_REIMPORTAR ? 'As trilhas mudaram e a base gravada não tem as colunas novas: importe a planilha da base de novo.' : `${estado.validacao.erros.length} ${estado.validacao.erros.length === 1 ? 'problema' : 'problemas'} nas regras: corrija para calcular.`,
-      acao: estado.validacao.erros[0]?.codigo === BASE_PRECISA_REIMPORTAR ? linkRota('Importar a base de novo', '#/base', { class: 'btn btn-prim' }) : linkRota(regrasOk ? 'Conferir regras' : destinoDoErro(estado.validacao.erros[0]).rotuloCorrigir, regrasOk ? '#/carreiras' : destinoDoErro(estado.validacao.erros[0]).rota, { class: 'btn btn-fant' }) },
+      texto: regrasOk ? `${n} ${n === 1 ? 'carreira cadastrada' : 'carreiras cadastradas'}, tabelas e trilhas conferidas.` : !estado.validacao.erros.length ? 'Falta completar a tabela ou as trilhas (veja a lista no topo).' : estado.validacao.erros[0]?.codigo === BASE_PRECISA_REIMPORTAR ? 'As trilhas mudaram e a base gravada não tem as colunas novas: importe a planilha da base de novo.' : `${estado.validacao.erros.length} ${estado.validacao.erros.length === 1 ? 'problema' : 'problemas'} nas regras: corrija para calcular.`,
+      acao: estado.validacao.erros[0]?.codigo === BASE_PRECISA_REIMPORTAR ? linkRota('Importar a base de novo', '#/base', { class: 'btn btn-prim' }) : linkRota(estado.validacao.ok ? 'Conferir regras' : destinoDoErro(estado.validacao.erros[0]).rotuloCorrigir, estado.validacao.ok ? '#/carreiras' : destinoDoErro(estado.validacao.erros[0]).rota, { class: 'btn btn-fant' }) },
     { id: 'base', titulo: 'Base de servidores', ok: baseOk, ic: 'base',
       texto: baseOk ? 'Base gravada em todas as carreiras.' : `Falta importar a planilha ${semBase.length === 1 ? 'da carreira' : 'das carreiras'} ${semBase.join(', ')}. A tela mostra o que a carreira precisa antes de você escolher o arquivo.`,
-      acao: linkRota(baseOk ? 'Ver base' : 'Importar a base', '#/base', { class: baseOk ? 'btn btn-fant' : 'btn btn-prim' }) },
+      acao: linkRota(baseOk ? 'Ver base de servidores' : 'Importar a base', '#/base', { class: baseOk ? 'btn btn-fant' : 'btn btn-prim' }) },
     { id: 'proposta', titulo: 'Proposta', ok: temProposta, bloqueado: !calculavel, ic: 'cenarios',
       texto: temProposta ? 'Proposta criada: o impacto é calculado em relação ao cenário atual.' : calculavel ? 'Uma proposta copia o cenário atual, muda só as regras que você escolher e mostra o impacto.' : 'Depois das regras e da base, crie uma proposta para comparar com o cenário atual.',
       acao: temProposta ? linkRota('Ver cenários', '#/cenarios', { class: 'btn btn-fant' }) : botao('Nova proposta', { grava: true, variante: calculavel ? 'prim' : 'fant', desabilitado: !calculavel, aoClicar: () => acoes.novaProposta(), atributos: { id: 'btn-passo-nova-proposta' } }) },
@@ -216,7 +253,7 @@ export function dadosAParte(res, d) {
 export function linhaInativosAParte(res, d, idBloco = 'bloco-inativos-a-parte') {
   const x = dadosAParte(res, d);
   if (!x || !temBlocoAParte(res)) return document.createDocumentFragment();
-  const valor = d.proposta ? `${comSinal(x.impTotal)} de impacto no horizonte` : `${reais(x.totalAtual)} no horizonte`;
+  const valor = d.proposta ? `${comSinal(x.impTotal)} de impacto, ${somando(res)}` : `${reais(x.totalAtual)}, ${somando(res)}`;
   const ir = criar('button', { type: 'button', class: 'btn-link', 'data-ir-bloco-inativos': '' }, 'Ver o bloco');
   ir.addEventListener('click', () => { const no = document.getElementById(idBloco); no?.scrollIntoView({ block: 'start' }); const h = no?.querySelector('h2'); h?.setAttribute('tabindex', '-1'); h?.focus(); });
   return criar('p', { class: 'small', id: 'aviso-inativos-a-parte' }, `Inativos e pensionistas ficam à parte, fora deste total (${valor}). `, ir);
@@ -253,7 +290,7 @@ export function blocoInativosAParte(res, d, mem, { id = 'bloco-inativos-a-parte'
     criar('table', { class: 'tabela-resumo' },
       criar('caption', { class: 'so-leitor' }, 'Custo e impacto dos inativos e pensionistas por exercício, em R$ (conta à parte)'),
       criar('thead', {}, criar('tr', {}, cols.map((c, i) => criar('th', { scope: 'col', class: i > 0 ? 'n' : null }, c)))),
-      criar('tbody', {}, corpo), criar('tfoot', {}, linha('Horizonte', null, null))));
+      criar('tbody', {}, corpo), criar('tfoot', {}, linha(`Total de ${textoPeriodo(periodoDoResultado(res))}`, null, null))));
 }
 
 /** Só a frase curta, para telas que mostram vários cenários ou carreiras (Análises); `null` sem inativos gerados. */

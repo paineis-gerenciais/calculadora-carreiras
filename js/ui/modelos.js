@@ -25,11 +25,21 @@ export const MODELOS = [
 export const modeloPorId = (id) => MODELOS.find((m) => m.id === id) ?? null;
 
 /**
+ * Estudo do caminho "Explorar um exemplo pronto" (v2.1, CA-3): inventado do começo ao fim e já com uma proposta. Fica fora de
+ * `MODELOS` porque não é modelo a conferir: não tem selo nem premissas.
+ */
+export const EXEMPLO = {
+  id: 'tribunal-exemplo',
+  arquivo: 'modelos/tribunal-exemplo.json',
+  nomeSugerido: 'Tribunal Exemplo: analista judiciário (Dados fictícios)',
+};
+
+/**
  * Lê o arquivo do modelo e o valida com as mesmas regras de uma importação. Retorna `{ ok: true, texto, modelo }` ou `{ ok: false, mensagem }`.
  * `buscar` e `base` são injetáveis nos testes.
  */
 export async function carregarModelo(id, { buscar = (u) => fetch(u, { cache: 'no-store' }), base = globalThis.document?.baseURI } = {}) {
-  const modelo = modeloPorId(id);
+  const modelo = id === EXEMPLO.id ? EXEMPLO : modeloPorId(id);
   if (!modelo) return { ok: false, mensagem: 'Modelo desconhecido.' };
   let texto;
   try {

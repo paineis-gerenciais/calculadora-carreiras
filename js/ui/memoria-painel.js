@@ -3,6 +3,7 @@
 // camadas (consolidado, exercício, componente, carreira, linha e mês) com caminho de navegação e mostra a soma das partes e
 // "Fecha com o total". Tudo entra no DOM por textContent (dom.js): nome de carreira ou de linha nunca vira marcação.
 // Teclado: foco no título ao abrir, Tab preso no painel, Esc fecha e devolve o foco ao valor que o abriu.
+import { ajuda } from './ajuda.js';
 import { guardarContas, pedirContasInativos } from './conta-inativos-cliente.js';
 import { nomeInativos, NOME_MEMORIA, centavosTexto, criarFonte, fonteTemInativos, nomeComp, periodoTexto, reaisTexto, visao } from '../exportacao/memoria-dados.js';
 import { abas, botao, faixa, selo, tabela } from './componentes.js';
@@ -271,6 +272,7 @@ export function abrirPainel(resultado, alvo, origem = null) {
       linhas: [...c.meses.map((m) => [m.mes, String(m.tabela ?? '-'), cent(m.valorPorBeneficiario), comParidade ? '—' : dec(Number(m.indiceDoMes ?? 0).toFixed(4)), dec(m.beneficiarios), centavosTexto(m.provento), centavosTexto(m.decimoTerceiro), centavosTexto(m.encargos), centavosTexto(m.total)]),
         { celulas: ['Soma', '', '', '', '', centavosTexto(c.soma.provento), centavosTexto(c.soma.decimoTerceiro), centavosTexto(c.soma.encargos), centavosTexto(c.soma.total)], total: true }],
       lista: true,
+      classe: 'tabela-conta-mensal',
     }));
     out.push(criar('p', { class: 'pm-fecha' }, criar('span', { 'aria-hidden': 'true' }, '✔ '), `Fecha com o valor do exercício: diferença de ${reaisTexto(c.soma.total - c.valor)}`));
     return out;
@@ -308,7 +310,7 @@ export function abrirPainel(resultado, alvo, origem = null) {
     det.append(criar('summary', {}, 'Arredondamento (δ)'));
     const corpo = criar('div', { class: 'recolhida-corpo' }); // o conteúdo fica dentro da caixa, com recuo; o texto "toque para abrir/fechar" vem do CSS
     det.append(corpo);
-    corpo.append(criar('p', { class: 'small' }, 'δ é a diferença de arredondamento (valor arredondado menos valor exato): é informação, não uma parcela. Nenhuma linha de "ajuste" faz a conta fechar. A soma das partes é sempre de valores já arredondados ao centavo.'));
+    corpo.append(criar('p', { class: 'small' }, 'δ é a diferença de arredondamento (valor arredondado menos valor exato): é informação, não uma parcela. Nenhuma linha de "ajuste" faz a conta fechar. A soma das partes é sempre de valores já arredondados ao centavo. ', ajuda('delta')));
     if (faseDelta === 'carregando') {
       corpo.append(criar('p', { class: 'small', role: 'status', 'data-delta-estado': 'carregando' }, 'Calculando o δ de todas as camadas (um segundo cálculo, só na primeira vez)…'),
         criar('progress', { max: '100', value: '0', 'data-delta': 'sim', 'aria-label': 'Progresso do cálculo do δ' }),

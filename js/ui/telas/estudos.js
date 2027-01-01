@@ -1,21 +1,22 @@
-// T1. Estudos (M1, M9, M11, M8): criar, abrir, duplicar, excluir e importar JSON. Exportar JSON é ponto de entrada (parte 3).
+// T1. Estudos (M1, M9, M11, M8): criar (três caminhos), abrir, duplicar, excluir e importar JSON. Exportar JSON é ponto de entrada (parte 3).
+import { ajuda } from '../ajuda.js';
 import { LIMITES } from '../../motor/constantes.js';
 import { lerEstudo } from '../../motor/formato.js';
 import { validarEstudo } from '../../motor/validacao.js';
 import { avisarNaProxima, mostrarAvisoPendente, mostrarMensagem } from '../avisos.js';
 import {
-  abrirDialogo, acoes, anunciar, botao, campo, confirmar, esqueletos, faixa, selo, seloTipo, vazio,
+  abrirDialogo, anunciar, botao, campo, confirmar, esqueletos, faixa, selo, seloTipo, vazio,
 } from '../componentes.js';
 import { anexar, criar, esvaziar } from '../dom.js';
 import {
-  abrir, carregarLista, criarEAbrir, duplicarEstudo, estado, excluirEstudoPorId, importarJson, nomeDoEstudo, temAlteracaoNaoSalva,
+  abrir, assinar, carregarLista, criarEAbrir, duplicarEstudo, estado, excluirEstudoPorId, importarJson, nomeDoEstudo, pedidoTerminado, temAlteracaoNaoSalva,
 } from '../estado.js';
 import { executarExportacao } from '../exportadores.js';
 import { dataHora } from '../formatar.js';
 import { icone } from '../icones.js';
 import { podeEditar } from '../perfil.js';
 import { estudoNovo, mesAtual } from '../modelo.js';
-import { MODELOS, carregarModelo, modeloPorId } from '../modelos.js';
+import { EXEMPLO, MODELOS, carregarModelo, modeloPorId } from '../modelos.js';
 import { definirReuniao } from '../reuniao.js';
 
 function listaDeErros(erros, limite = 10) {
@@ -34,15 +35,13 @@ async function podeTrocarDeEstudo() {
   });
 }
 
+/** Nova tentativa depois de uma criação sem resposta: o estudo aberto é o do primeiro pedido. */
+const avisoDoAnterior = (nome) => `O estudo "${nome}", pedido antes, foi criado e está aberto. Nenhum outro foi criado.`;
+
 // ----------------------------------------------------------------------------- novo estudo
 
 function dialogoNovo(ctx) {
   const nome = campo({ rotulo: 'Nome do estudo', ajuda: 'Até 80 caracteres. Não escreva nomes de pessoas.', maxlength: 80 });
-  const origem = campo({
-    rotulo: 'Começar por', tipo: 'selecao', valor: 'branco',
-    opcoes: [{ valor: 'branco', texto: 'Estudo em branco (uma carreira modelo)' }, ...MODELOS.map((m) => ({ valor: m.id, texto: `Modelo pronto: ${m.titulo}` }))],
-    ajuda: 'Um modelo traz as regras da carreira já cadastradas e uma base de servidores fictícia.',
-  });
   const tipo = campo({
     rotulo: 'Tipo de dados', tipo: 'selecao', valor: 'ficticio',
     opcoes: [{ valor: 'ficticio', texto: 'Dados fictícios' }, { valor: 'real_anonimizado', texto: 'Real anonimizado' }],
@@ -51,33 +50,11 @@ function dialogoNovo(ctx) {
   const mes = campo({ rotulo: 'Mês da posição da base (AAAA-MM)', valor: mesAtual(), ajuda: 'Mês a que se referem a posição e os meses cumpridos da base.' });
   const carreira = campo({ rotulo: 'Nome da primeira carreira', valor: 'Carreira 1', maxlength: 80 });
   const msg = criar('div', { class: 'dialogo-msg' });
-  const painelModelo = criar('div', { class: 'painel-modelo', hidden: true, id: 'painel-modelo' });
-  const real = criar('p', { class: 'small', hidden: true }, 'Use somente dados sem identificação pessoal: códigos sequenciais, sem nome, CPF ou matrícula. A base fica no banco de dados e qualquer pessoa com o endereço do sistema pode lê-la.');
+  const real = criar('p', { class: 'small', hidden: true }, 'Use somente dados sem identificação pessoal: códigos sequenciais, sem nome, CPF ou matrícula. A base fica no banco de dados, e todas as pessoas com acesso ao simulador, inclusive Leitores, podem lê-la.');
   tipo.entrada.addEventListener('change', () => { real.hidden = tipo.entrada.value !== 'real_anonimizado'; });
-  // Com um modelo: o tipo é sempre "Dados fictícios" e o mês e a carreira vêm do modelo
-  const aoEscolherOrigem = () => {
-    const m = modeloPorId(origem.entrada.value);
-    esvaziar(painelModelo);
-    painelModelo.hidden = !m;
-    mes.no.hidden = Boolean(m);
-    carreira.no.hidden = Boolean(m);
-    if (m) {
-      tipo.entrada.value = 'ficticio';
-      real.hidden = true;
-      if (!nome.entrada.value.trim()) nome.entrada.value = m.nomeSugerido;
-      painelModelo.append(
-        criar('p', {}, criar('strong', {}, m.titulo), ' ', selo(m.selo, 'aviso'), ' ', seloTipo('ficticio')),
-        criar('p', { class: 'small' }, m.resumo),
-        criar('p', { class: 'small' }, 'Premissas do modelo (a lei não responde; confira antes de usar):'),
-        criar('ul', { class: 'lista-simples small' }, m.premissas.map((t) => criar('li', {}, t))),
-        criar('p', { class: 'small muted' }, 'O texto completo fica nas notas do estudo (Editar parâmetros).'));
-    }
-    tipo.entrada.disabled = Boolean(m);
-  };
-  origem.entrada.addEventListener('change', aoEscolherOrigem);
-  const corpo = criar('div', { class: 'grade-dialogo' }, msg, origem.no, painelModelo, nome.no, tipo.no, real, mes.no, carreira.no);
+  const corpo = criar('div', { class: 'grade-dialogo' }, msg, nome.no, tipo.no, real, mes.no, carreira.no);
   abrirDialogo({
-    titulo: 'Novo estudo', corpo,
+    titulo: 'Criar do zero', corpo,
     acoes: [
       { texto: 'Cancelar', variante: 'fant' },
       {
@@ -85,7 +62,6 @@ function dialogoNovo(ctx) {
         aoClicar: async (fechar, b) => {
           esvaziar(msg);
           [nome, mes, carreira].forEach((c) => c.definirErro(null));
-          if (origem.entrada.value !== 'branco') return criarPeloModelo(origem.entrada.value, nome, msg, b, fechar, ctx);
           const e = estudoNovo({ nome: nome.entrada.value.trim(), tipoDados: tipo.entrada.value, mesPosicao: mes.entrada.value.trim(), nomeCarreira: carreira.entrada.value.trim() });
           const v = validarEstudo(e);
           if (!v.ok) {
@@ -99,15 +75,44 @@ function dialogoNovo(ctx) {
           if (!(await podeTrocarDeEstudo())) return false;
           b.disabled = true;
           b.textContent = 'Criando…';
-          const r = await criarEAbrir(e);
+          const r = await criarEAbrir(e, { chave: 'zero' });
           b.disabled = false;
           b.textContent = 'Criar estudo';
-          avisarNaProxima(r.gravado
+          if (!r.ok) { msg.append(faixa('erro', r.mensagem)); return false; }
+          avisarNaProxima(r.anterior ? avisoDoAnterior(r.anterior) : r.gravado
             ? `Estudo "${e.estudo.nome}" criado com uma carreira modelo (valores de exemplo). Edite a estrutura e a tabela antes de calcular.`
             : `Estudo criado só na memória desta aba: ${r.mensagem} Veja a barra acima.`, r.gravado ? 'ok' : 'aviso');
           fechar();
           ctx.irPara('carreiras');
           return undefined;
+        },
+      },
+    ],
+  });
+  nome.entrada.focus();
+}
+
+/** Diálogo de um modelo pronto: nome preenchido e premissas a conferir. O tipo é sempre "Dados fictícios". */
+function dialogoModelo(ctx, id) {
+  const m = modeloPorId(id);
+  const nome = campo({ rotulo: 'Nome do estudo', ajuda: 'Até 80 caracteres. Não escreva nomes de pessoas.', maxlength: 80, valor: m.nomeSugerido });
+  const msg = criar('div', { class: 'dialogo-msg' });
+  const painel = criar('div', { class: 'painel-modelo', id: 'painel-modelo' },
+    criar('p', {}, criar('strong', {}, m.titulo), ' ', selo(m.selo, 'aviso'), ' ', seloTipo('ficticio')),
+    criar('p', { class: 'small' }, m.resumo),
+    criar('p', { class: 'small' }, 'Premissas do modelo (a lei não responde; confira antes de usar):'),
+    criar('ul', { class: 'lista-simples small' }, m.premissas.map((t) => criar('li', {}, t))),
+    criar('p', { class: 'small muted' }, 'O texto completo fica nas notas do estudo (Editar parâmetros).'));
+  abrirDialogo({
+    titulo: 'Usar o modelo de Taubaté', corpo: criar('div', { class: 'grade-dialogo' }, msg, nome.no, painel),
+    acoes: [
+      { texto: 'Cancelar', variante: 'fant' },
+      {
+        texto: 'Criar estudo', variante: 'prim', manter: true,
+        aoClicar: async (fechar, b) => {
+          esvaziar(msg);
+          nome.definirErro(null);
+          return criarPeloModelo(id, nome, msg, b, fechar, ctx);
         },
       },
     ],
@@ -130,8 +135,9 @@ async function criarPeloModelo(id, nome, msg, b, fechar, ctx) {
   }
   if (!(await podeTrocarDeEstudo())) { volta(); return false; }
   if (estado.lista === null) await carregarLista();
-  const r = await importarJson(m.texto, { nome: nomeEstudo });
+  const r = await importarJson(m.texto, { nome: nomeEstudo, chave: `modelo:${id}` });
   volta();
+  if (!r.ok && r.tipo === 'sem_resposta') { msg.append(faixa('erro', r.mensagem)); return false; }
   if (!r.ok && r.tipo === 'nome_existe') {
     nome.definirErro('Já existe um estudo com este nome. Escolha outro nome (sugestão abaixo).');
     nome.entrada.value = r.nomeSugerido;
@@ -142,12 +148,88 @@ async function criarPeloModelo(id, nome, msg, b, fechar, ctx) {
     msg.append(faixa('erro', listaDeErros(r.erros ?? [{ mensagem: 'Erro desconhecido.' }])));
     return false;
   }
-  avisarNaProxima(r.gravado
+  avisarNaProxima(r.anterior ? avisoDoAnterior(r.anterior) : r.gravado
     ? `Estudo "${nomeEstudo}" criado pelo modelo ${m.modelo.titulo}: Dados fictícios e premissas a conferir (nas notas, em Editar parâmetros).`
     : `Estudo criado só na memória desta aba: ${r.mensagem} Veja a barra acima.`, r.gravado ? 'ok' : 'aviso');
   fechar();
   ctx.irPara('carreiras');
   return undefined;
+}
+
+// ----------------------------------------------------------------------------- exemplo pronto e os três caminhos
+
+/** "Explorar um exemplo pronto": um clique cria um estudo comum a partir do arquivo do exemplo e abre o Painel. */
+async function abrirExemplo(ctx, erro) {
+  esvaziar(erro);
+  const falhou = (mensagem, erros) => { erro.append(faixa('erro', mensagem, erros ? listaDeErros(erros) : null)); return false; };
+  const m = await carregarModelo(EXEMPLO.id);
+  if (!m.ok) return falhou(m.mensagem, m.erros);
+  if (!(await podeTrocarDeEstudo())) return false;
+  if (estado.lista === null) {
+    const l = await carregarLista();
+    if (!l.ok) return falhou(l.mensagem);
+  }
+  let r = await importarJson(m.texto, { nome: EXEMPLO.nomeSugerido, chave: 'exemplo' });
+  if (!r.ok && r.tipo === 'nome_existe') r = await importarJson(m.texto, { nome: r.nomeSugerido, chave: 'exemplo' });
+  if (!r.ok && r.tipo === 'sem_resposta') return falhou(r.mensagem);
+  if (!r.ok) return falhou('Não foi possível criar o exemplo.', r.erros ?? (r.mensagem ? [{ mensagem: r.mensagem }] : null));
+  if (r.anterior) avisarNaProxima(avisoDoAnterior(r.anterior), 'ok');
+  else if (!r.gravado) avisarNaProxima(`Estudo criado só na memória desta aba: ${r.mensagem} Veja a barra acima.`, 'aviso');
+  definirReuniao(false);
+  ctx.irPara('painel');
+  return true;
+}
+
+/**
+ * Os três caminhos de começo (CA-3; especificação v2.1, 3.1). Sem estudos: cartões grandes, o exemplo em destaque. Com estudos:
+ * cartões compactos; abaixo de 860 px eles ficam atrás do botão "Novo estudo".
+ */
+function caminhos(ctx, { vazioDeEstudos }) {
+  const erro = criar('div', { class: 'caminho-erro' });
+  let criando = false;
+  const cartao = (id, titulo, texto, rotulo, aoClicar, destaque = false) => {
+    const b = botao(rotulo, { grava: true, variante: destaque ? 'prim' : 'fant', atributos: { id: `btn-caminho-${id}` } });
+    b.addEventListener('click', () => aoClicar(b));
+    return criar('section', { class: destaque ? 'caminho caminho-destaque' : 'caminho', 'aria-labelledby': `h-caminho-${id}` },
+      criar('h2', { id: `h-caminho-${id}` }, titulo), criar('p', { class: 'small' }, texto), b);
+  };
+  const exemplo = async (b) => {
+    if (criando) return;
+    criando = true;
+    const rotulo = b.textContent;
+    const botoes = [...grade.querySelectorAll('button')];
+    botoes.forEach((x) => { x.disabled = true; });
+    b.textContent = 'Criando…';
+    const ok = await abrirExemplo(ctx, erro).catch(() => {
+      erro.append(faixa('erro', 'Não foi possível criar o exemplo. Tente de novo.'));
+      return false;
+    });
+    criando = false;
+    if (ok) return;
+    botoes.forEach((x) => { x.disabled = false; });
+    b.textContent = rotulo;
+    b.focus();
+  };
+  const grade = criar('div', { class: vazioDeEstudos ? 'caminhos' : 'caminhos caminhos-compactos', id: 'caminhos' },
+    cartao('exemplo', 'Explorar um exemplo pronto', vazioDeEstudos ? 'Um estudo com base fictícia e uma proposta já calculada. Bom para conhecer o resultado antes de cadastrar.' : 'Com proposta calculada.',
+      'Abrir o exemplo', exemplo, vazioDeEstudos),
+    cartao('modelo', 'Usar o modelo de Taubaté', vazioDeEstudos ? 'Regras do magistério já cadastradas, com itens a conferir, e base fictícia. Só o cenário atual.' : 'Regras prontas, base fictícia.',
+      'Usar o modelo', () => dialogoModelo(ctx, MODELOS[0].id)),
+    cartao('zero', 'Criar do zero', vazioDeEstudos ? 'Você cadastra a carreira, a tabela, as trilhas e importa a base.' : 'Suas regras e sua base.',
+      'Criar do zero', () => dialogoNovo(ctx)));
+  const area = criar('div', { class: 'caminhos-area' });
+  if (!vazioDeEstudos) {
+    const novo = botao('Novo estudo', { grava: true, variante: 'prim', atributos: { id: 'btn-novo-estudo', 'aria-expanded': 'false', 'aria-controls': 'caminhos' } });
+    novo.classList.add('caminhos-abre');
+    novo.addEventListener('click', () => {
+      const abrirAgora = novo.getAttribute('aria-expanded') !== 'true';
+      novo.setAttribute('aria-expanded', String(abrirAgora));
+      area.classList.toggle('aberta', abrirAgora);
+    });
+    area.append(novo);
+  }
+  area.append(grade, erro);
+  return area;
 }
 
 // ----------------------------------------------------------------------------- importar JSON
@@ -204,8 +286,9 @@ function dialogoImportar(ctx) {
           if (!(await podeTrocarDeEstudo())) return false;
           if (estado.lista === null) await carregarLista();
           b.disabled = true;
-          const r = await importarJson(texto, { nome: novoNome });
+          const r = await importarJson(texto, { nome: novoNome, chave: 'importar' });
           b.disabled = false;
+          if (!r.ok && r.tipo === 'sem_resposta') { esvaziar(status); status.append(faixa('erro', r.mensagem)); return false; }
           if (!r.ok && r.tipo === 'nome_existe') {
             nome.definirErro('Já existe um estudo com este nome. Escolha outro nome (sugestão abaixo).');
             nome.entrada.value = r.nomeSugerido;
@@ -217,7 +300,7 @@ function dialogoImportar(ctx) {
             status.append(faixa('erro', criar('strong', {}, 'Arquivo recusado.'), listaDeErros(r.erros ?? [{ mensagem: 'Erro desconhecido.' }])));
             return false;
           }
-          avisarNaProxima(r.gravado
+          avisarNaProxima(r.anterior ? avisoDoAnterior(r.anterior) : r.gravado
             ? 'Importado como novo estudo; o original não foi alterado.'
             : `Estudo importado só na memória desta aba: ${r.mensagem}`, r.gravado ? 'ok' : 'aviso');
           fechar();
@@ -240,17 +323,25 @@ function cartaoEstudo(e, { recarregar, ctx, aviso, sucesso }) {
   const botoes = criar('div', { class: 'acoes acoes-cartao' });
   const semBase = (resumo.linhas_base ?? 0) === 0;
   const li = criar('li', { class: 'cartao cartao-estudo', 'data-estudo': e.id, 'data-nome': e.nome });
-  const titulo = criar('h2', { class: 'cartao-titulo' }, e.nome, ' ', seloTipo(e.tipo_dados));
+  const titulo = criar(podeEditar() ? 'h3' : 'h2', { class: 'cartao-titulo' }, e.nome, ' ', seloTipo(e.tipo_dados));
 
   const desenharBotoes = () => {
     esvaziar(botoes);
     /** Abre o estudo (se ainda não estiver aberto) e vai para o Painel; com `reuniao`, já em modo reunião. */
     const abrirEstudo = (reuniao) => async (_, b) => {
       if (!aberto && !(await podeTrocarDeEstudo())) return;
+      // depois de um conflito entre abas, o que está na memória não grava mais: "Continuar" relê o estudo do banco
+      const reler = aberto && estado.salvamento.tipo === 'conflito';
+      if (reler && !(await confirmar({
+        titulo: 'Abrir a versão mais recente?',
+        texto: 'Este estudo foi alterado em outra aba ou por outra pessoa. Abrir a versão mais recente descarta o que você mudou nesta aba e que não foi gravado. Para guardar as suas mudanças, cancele e use "Exportar JSON" antes.',
+        confirmar: 'Descartar e abrir a mais recente', cancelar: 'Cancelar', perigo: true,
+      }))) return;
       b.disabled = true;
-      const r = aberto ? { ok: true } : await abrir(e.id);
+      const r = aberto && !reler ? { ok: true } : await abrir(e.id);
       b.disabled = false;
       if (!r.ok) { aviso(r.mensagem); return; }
+      if (reler) avisarNaProxima('Estudo relido do banco, com a versão mais recente. As alterações desta aba que não tinham sido gravadas foram descartadas.', 'aviso');
       definirReuniao(reuniao);
       ctx.irPara('painel');
     };
@@ -333,10 +424,10 @@ function cartaoEstudo(e, { recarregar, ctx, aviso, sucesso }) {
 export async function telaEstudos(container, ctx) {
   mostrarAvisoPendente(container);
   if (podeEditar()) {
-    container.append(acoes(
-      botao('Novo estudo', { grava: true, variante: 'prim', aoClicar: () => dialogoNovo(ctx), atributos: { id: 'btn-novo-estudo' } }),
+    // ao lado do título da tela (especificação v2.1, 3.1)
+    container.parentElement.querySelector('.titulo-linha')?.append(
       botao('Importar JSON', { grava: true, aoClicar: () => dialogoImportar(ctx), atributos: { id: 'btn-importar-json' } }),
-    ));
+      ajuda('json'));
   }
   const erroNo = criar('div', { class: 'area-erro' });
   const area = criar('div', { class: 'lista-estudos' });
@@ -356,11 +447,21 @@ export async function telaEstudos(container, ctx) {
       return;
     }
     if (!r.estudos.length) {
-      area.append(podeEditar() ? vazio('Nenhum estudo ainda', 'Crie o primeiro estudo ou importe um arquivo JSON.')
-        : vazio('Nenhum estudo ainda', 'Quando o Editor criar um estudo, ele aparece aqui.'));
+      if (!podeEditar()) { area.append(vazio('Nenhum estudo ainda', 'Quando o Editor criar um estudo, ele aparece aqui.')); return; }
+      area.append(criar('p', { class: 'caminhos-intro' }, 'Nenhum estudo ainda. Escolha por onde começar.'), caminhos(ctx, { vazioDeEstudos: true }));
       return;
     }
+    if (podeEditar()) area.append(caminhos(ctx, { vazioDeEstudos: false }), criar('h2', { class: 'seus-estudos' }, 'Seus estudos'));
     area.append(criar('ul', { class: 'lista-cartoes lista-cartoes-v2' }, r.estudos.map((e) => cartaoEstudo(e, { recarregar, ctx, aviso, sucesso }))));
   };
+  // Criação que ficou sem resposta e terminou depois: a lista mostra o estudo (ou o motivo de não ter sido criado).
+  const contarPedido = () => {
+    const p = pedidoTerminado({ visto: !document.querySelector('dialog[open]') }); // com diálogo aberto, a nova tentativa ainda o encontra
+    if (!p) return;
+    if (p.ok) sucesso(`O estudo "${p.nome}" foi criado quando a conexão voltou. Não precisa pedir de novo.`, 'aviso');
+    else aviso(`O estudo "${p.nome}" não foi criado: ${p.mensagem}`);
+  };
   await recarregar();
+  contarPedido();
+  return assinar((tipo) => { if (tipo === 'criacao') recarregar().then(contarPedido); });
 }

@@ -69,3 +69,8 @@ export function blocoAParte(cen) {
   const m = cen.inativos?.mensal ?? {};
   return { total: cen.mensal.inativos, proventos: m.proventos ?? null, decimo_terceiro: m.decimo_terceiro ?? null, encargos: m.encargos ?? null, beneficiarios: cen.inativos?.beneficiarios ?? null };
 }
+
+export const AVISO_A_PARTE_APOSENTADORIA = 'Com aposentadorias por regra ligadas e a conta à parte, os ativos caem e a despesa migra para o bloco dos inativos: o total dos ativos sozinho não mostra economia real.';
+
+/** Alguma carreira tem aposentadoria por regra ligada? */
+export const temAposentadoriaPorRegra = (estudo) => (estudo?.carreiras ?? []).some((c) => c.movimentacao?.aposentadorias?.ativa);

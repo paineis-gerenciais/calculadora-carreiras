@@ -15,6 +15,12 @@
   :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista td:empty { display: none; }
   :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) table.tabela-lista td.n { white-space: nowrap; overflow-wrap: normal; }
   :is(.pm-corpo, #tabela-custo-medio, .area-sensibilidade, .saida-evolucao) .rolagem:has(> table.tabela-lista) { overflow-x: visible; }
+  /* Conta mês a mês dos inativos (B6): 12 cartões por linha; os campos vão em três colunas, com o nome em cima do valor */
+  :is(.pm-corpo, #tabela-custo-medio) table.tabela-lista.tabela-conta-mensal tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :is(.pm-corpo, #tabela-custo-medio) table.tabela-lista.tabela-conta-mensal th[scope="row"] { grid-column: 1 / -1; flex-direction: row; align-items: baseline; gap: var(--space-2); padding: 0 var(--space-2); }
+  :is(.pm-corpo, #tabela-custo-medio) table.tabela-lista.tabela-conta-mensal td { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; gap: 0; padding: 2px var(--space-2); text-align: left; min-width: 0; }
+  :is(.pm-corpo, #tabela-custo-medio) table.tabela-lista.tabela-conta-mensal td::before { flex: none; font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+  :is(.pm-corpo, #tabela-custo-medio) table.tabela-lista.tabela-conta-mensal td:empty { display: none; }
 }
 
 /* ---- Premissas e método: cartões, itens em lista com valor, origem e "Editar" (spec: prototypes/v2-prototipo/premissas.html) */

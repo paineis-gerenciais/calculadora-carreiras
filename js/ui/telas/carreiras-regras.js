@@ -1,4 +1,5 @@
 // T2, abas "3 Trilhas" e "4 Parcelas" (CA-04): trilhas de movimento (no máximo uma por eixo) e parcelas percentuais.
+import { campoComAjuda, comAjuda } from '../ajuda.js';
 import { CHAVES_PROIBIDAS, LIMITES } from '../../motor/constantes.js';
 import { acoes, botao, campo, faixa, razao, subsecao, vazio } from '../componentes.js';
 import { criar } from '../dom.js';
@@ -34,7 +35,7 @@ const CAMPOS_TRILHA = (amb, c, t, R, i, eixoNome) => {
     aoMudar: (v) => amb.mudar((e) => { R(e).trilhas[i].regra_posicao_outro_eixo = v; }),
   });
   amb.formulario.adicionar(`${c}.regra_posicao_outro_eixo`, regra);
-  return [criar('div', { class: 'grade g3' }, passos.no, inter.no, exito.no), criar('div', { class: 'grade g2' }, atraso.no, regra.no)];
+  return [criar('div', { class: 'grade g3' }, passos.no, i === 0 ? campoComAjuda(inter, 'intersticio').no : inter.no, exito.no), criar('div', { class: 'grade g2' }, atraso.no, regra.no)];
 };
 
 /** Opções avançadas de uma trilha (cartão dentro de "Mais opções"): primeiro interstício (#13) e ganho depois do topo (#12). */
@@ -201,8 +202,10 @@ export function painelTrilhas(p, amb) {
       ajuda: 'Só a trilha escolhida conta nesse mês; nas outras, a contagem recomeça do zero.',
     });
     amb.formulario.adicionar(`${base}.nao_acumulacao`, na);
-    p.append(subsecao('Não acumulação', criar('p', { class: 'small', id: 'regra-mesmo-mes' },
-      'Por padrão, trilhas que vencem no mesmo mês somam: duas trilhas de +1 passo no mesmo eixo dão +2 passos naquele mês, na ordem em que foram cadastradas. Para que valha só uma, escolha abaixo.'), na.no));
+    const subNa = subsecao('Não acumulação', criar('p', { class: 'small', id: 'regra-mesmo-mes' },
+      'Por padrão, trilhas que vencem no mesmo mês somam: duas trilhas de +1 passo no mesmo eixo dão +2 passos naquele mês, na ordem em que foram cadastradas. Para que valha só uma, escolha abaixo.'), na.no);
+    comAjuda(subNa.querySelector('h3'), 'acumulacao');
+    p.append(subNa);
   }
   painelCota(p, amb);
   p.append(criar('p', { class: 'small muted' }, 'Os meses cumpridos da base só valem de 0 até interstício + atraso de cada trilha.'));

@@ -3,17 +3,17 @@
 export const TELAS = [
   { id: 'estudos', titulo: 'Estudos', dentroDoEstudo: false,
     vazio: { titulo: 'Nenhum estudo ainda', texto: 'Crie o primeiro estudo ou importe um arquivo JSON.' } },
-  { id: 'painel', titulo: 'Painel', dentroDoEstudo: true, grupo: 'Consultar', icone: 'painel',
+  { id: 'painel', titulo: 'Painel', dentroDoEstudo: true, grupo: 'Ver resultados', icone: 'painel',
     vazio: { titulo: 'Sem estudo aberto', texto: 'Abra um estudo para ver o resultado: custo, impacto das propostas e próximos passos.' } },
-  { id: 'cenarios', titulo: 'Cenários', dentroDoEstudo: true, grupo: 'Consultar', icone: 'cenarios',
+  { id: 'cenarios', titulo: 'Cenários', dentroDoEstudo: true, grupo: 'Ver resultados', icone: 'cenarios',
     vazio: { titulo: 'Sem estudo aberto', texto: 'Abra um estudo para comparar o cenário atual com as propostas.' } },
-  { id: 'analises', titulo: 'Análises', dentroDoEstudo: true, grupo: 'Consultar', icone: 'analises',
+  { id: 'analises', titulo: 'Análises', dentroDoEstudo: true, grupo: 'Ver resultados', icone: 'analises',
     vazio: { titulo: 'Sem estudo aberto', texto: 'Abra um estudo para comparar carreiras e ver a evolução individual.' } },
-  { id: 'carreiras', titulo: 'Carreiras', dentroDoEstudo: true, grupo: 'Cadastro', icone: 'carreiras',
+  { id: 'carreiras', titulo: 'Carreiras', dentroDoEstudo: true, grupo: 'Cadastrar', icone: 'carreiras',
     vazio: { titulo: 'Nenhuma carreira cadastrada', texto: 'Abra um estudo para cadastrar a primeira carreira.' } },
-  { id: 'base', titulo: 'Base de servidores', menu: 'Base', dentroDoEstudo: true, grupo: 'Cadastro', icone: 'base',
+  { id: 'base', titulo: 'Base de servidores', dentroDoEstudo: true, grupo: 'Cadastrar', icone: 'base',
     vazio: { titulo: 'Sem base de servidores', texto: 'Importe a planilha para projetar a base.' } },
-  { id: 'premissas', titulo: 'Premissas e método', dentroDoEstudo: true, grupo: 'Método', icone: 'premissas',
+  { id: 'premissas', titulo: 'Premissas e método', dentroDoEstudo: true, grupo: 'Entender o cálculo', icone: 'premissas',
     vazio: { titulo: 'Sem premissas para mostrar', texto: 'Abra um estudo e calcule a projeção para ver a memória de premissas.' } },
   { id: 'configuracoes', titulo: 'Configurações do estudo', dentroDoEstudo: true, oculta: true, icone: 'cfg',
     vazio: { titulo: 'Sem estudo aberto', texto: 'Abra um estudo para ver as configurações: logos, histórico, equipe e cópia do estudo.' } },
@@ -34,11 +34,9 @@ export const TELAS = [
     vazio: { titulo: 'Sem documento para mostrar', texto: 'Abra um estudo e gere o documento na tela Memória de Cálculo.' } },
 ];
 
-/** Telas do menu lateral, agrupadas (Consultar, Cadastro, Método). */
-export const GRUPOS_MENU = ['Consultar', 'Cadastro', 'Método'];
+/** Telas do menu lateral, agrupadas por verbo (especificação v2.1, 3.4). */
+export const GRUPOS_MENU = ['Ver resultados', 'Cadastrar', 'Entender o cálculo'];
 export const telasDoMenu = (grupo) => TELAS.filter((t) => t.grupo === grupo);
-/** Rótulo curto do menu (a tela "Base de servidores" aparece como "Base"). */
-export const rotuloMenu = (tela) => tela.menu ?? tela.titulo;
 /** Destinos da barra inferior do celular. "Mais" abre a página com o restante. */
 export const NAV_CELULAR = ['painel', 'cenarios', 'analises', 'mais'];
 

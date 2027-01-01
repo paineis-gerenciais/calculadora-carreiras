@@ -1,6 +1,8 @@
 // Cenários (v2): cenário atual e proposta lado a lado, impacto por exercício, tabela por componente recolhida e as ações
 // "Editar regras desta proposta", "Duplicar esta proposta" e "Editar parâmetros do estudo". O cenário vem da barra do estudo.
 // Substitui, na navegação, as quatro abas de "Projeção e propostas" (que seguem acessíveis em "Ver gráficos e tabelas completos").
+import { podeEditar } from '../perfil.js';
+import { ajuda, comAjuda } from '../ajuda.js';
 import { NOME_COMP_INATIVOS, componentesAnuais } from '../../exportacao/graficos.js';
 import { COMP_VANTAGENS } from '../../exportacao/memoria-dados.js';
 import { botao, vazio } from '../componentes.js';
@@ -9,11 +11,12 @@ import { estado } from '../estado.js';
 import { percentual, reais, reaisMedio } from '../formatar.js';
 import { icone } from '../icones.js';
 import { valoresMemoria } from '../memoria-painel.js';
-import { assinarSelecao, escolher, normalizarSelecao, sel } from '../selecao.js';
+import { assinarSelecao, escolher, escolherCadastro, normalizarSelecao, sel } from '../selecao.js';
+import { periodoDoResultado, somando, textoPeriodo } from '../periodo.js';
 import { criarProposta, podeCriarProposta } from '../acoes-estudo.js';
 import { prepararResultado } from './calculo-ui.js';
 import { blocoLrfCenarios } from '../lrf-ui.js';
-import { avisoCarreirasPequenas, blocoInativosAParte, linhaInativosAParte, decomposicaoInativos, campoCarreira, dadosDoCenario, faixaDesatualizado, comSinal, soma, tabelaResumo } from './resultado-v2.js';
+import { avisoCarreirasPequenas, blocoInativosAParte, linhaInativosAParte, decomposicaoInativos, campoCarreira, dadosDoCenario, avisoPeriodo, marcaCenario, faixaDesatualizado, comSinal, soma, tabelaResumo } from './resultado-v2.js';
 import { dialogoParametros } from './parametros-dialogo.js';
 import { abrirAbaAnalises } from './analises.js';
 import { tabela } from '../componentes.js';
@@ -34,7 +37,9 @@ export function regrasAlteradas(atual, proposta) {
   for (const [chave, rotulo] of Object.entries(ROTULOS_REGRAS)) {
     if (JSON.stringify(atual.regras[chave]) !== JSON.stringify(proposta.regras[chave])) itens.push(rotulo);
   }
-  if (JSON.stringify(atual.enquadramento ?? null) !== JSON.stringify(proposta.enquadramento ?? null)) itens.push('Enquadramento');
+  // O cenário atual não tem enquadramento e toda proposta nasce com "mesma posição": só o que difere desse padrão é mudança.
+  const { tipo = 'mesma_posicao', ...opcoes } = proposta.enquadramento ?? {};
+  if (tipo !== 'mesma_posicao' || Object.values(opcoes).some((v) => v !== null && v !== undefined && v !== false)) itens.push('Enquadramento');
   return itens;
 }
 
@@ -55,9 +60,7 @@ export async function telaCenarios(container, ctx) {
     pararAviso = () => {};
     esvaziar(topo);
     normalizarSelecao();
-    const carreira = estado.estudo.carreiras[sel.a];
-    const ativo = carreira.cenarios[sel.b];
-    desenharTopo(carreira, ativo);
+    desenharTopo();
     const res = await prepararResultado(area, desenhar);
     if (!res || !ativa || meu !== seq) return;
     esvaziar(area);
@@ -71,17 +74,15 @@ export async function telaCenarios(container, ctx) {
     return b;
   }
 
-  function desenharTopo(carreira, ativo) {
-    anexar(topo,
-      campoCarreira(),
-      criar('p', { class: 'lead' }, ativo.papel === 'proposta'
-        ? [criar('strong', {}, ativo.nome), ` contra o cenário atual${ativo.inicio_vigencia ? `, vigência ${ativo.inicio_vigencia}` : ''}.`]
-        : 'Você está vendo o cenário atual. Escolha uma proposta no seletor acima, ou crie uma.'));
+  function desenharTopo() {
+    anexar(topo, campoCarreira());
   }
 
   const textoParametros = (carreira) => {
     const e = estado.estudo.estudo;
-    return `Posição da base: ${e.mes_posicao} · horizonte: ${e.exercicios} exercícios · encargos ${percentual(e.encargos_patronais)} · saída anual ${percentual(e.taxa_saida_anual)}${estado.estudo.carreiras.length > 1 ? ` · carreira: ${carreira.nome}` : ''}`;
+    // o "?" do horizonte fica no texto de abertura da tela
+    return [`Posição da base: ${e.mes_posicao} `, ajuda('posicaobase'), ` · horizonte: ${e.exercicios} exercícios · encargos ${percentual(e.encargos_patronais)} `, ajuda('encargos'),
+      ` · saída anual ${percentual(e.taxa_saida_anual)} `, ajuda('saida'), estado.estudo.carreiras.length > 1 ? ` · carreira: ${carreira.nome}` : null];
   };
   const acoesSimples = (...bs) => criar('div', { class: 'acoes' }, bs);
 
@@ -91,10 +92,13 @@ export async function telaCenarios(container, ctx) {
     const estudo = estado.estudo;
     const ficticio = estudo.tipo_dados === 'ficticio';
     const carr = d.carreira.id;
-    const n = res.exercicios.length;
     const desat = faixaDesatualizado(() => desenhar(), 'btn-atualizar-cenarios');
     pararAviso = desat.parar;
-    area.append(desat.no);
+    const periodo = textoPeriodo(periodoDoResultado(res));
+    const soma_ = somando(res);
+    anexar(area, criar('p', { class: 'lead', id: 'cenarios-lead' }, d.proposta
+      ? [criar('strong', {}, d.proposta.nome), ' contra o cenário atual', d.inicioVigencia ? [`, vigência ${d.inicioVigencia} `, ajuda('vigencia')] : null, `, ${soma_}. `]
+      : ['Cenário atual ', ajuda('atual'), `, ${soma_}. `], ajuda('horizonte')), avisoPeriodo(), desat.no);
     const frase = decomposicaoInativos(d, 'small', null);
     if (frase) area.append(frase);
     area.append(linhaInativosAParte(res, d));
@@ -102,19 +106,23 @@ export async function telaCenarios(container, ctx) {
 
     if (!d.proposta) {
       const propostas = d.carreira.cenarios.filter((c) => c.papel === 'proposta');
-      const novo = botao('', { grava: true, variante: 'prim', desabilitado: !podeCriarProposta(), aoClicar: novaProposta, atributos: { id: 'btn-cenarios-nova-proposta' } });
-      novo.append(icone('plus', true), 'Nova proposta');
-      const acoesVazio = [novo, ...propostas.map((p, i) => botao(`Ver ${p.nome}`, {
-        aoClicar: () => escolher(sel.a, d.carreira.cenarios.indexOf(p)), atributos: { id: `btn-ver-proposta-${i}` } }))];
+      // Com proposta, a tela oferece ver o impacto dela; só sem proposta oferece criar (CA-1).
+      let acoesVazio = propostas.map((p, i) => botao(`Ver o impacto da ${p.nome}`, {
+        variante: i === 0 ? 'prim' : 'fant', aoClicar: () => escolher(sel.a, d.carreira.cenarios.findIndex((c) => c.id === p.id)), atributos: { id: `btn-ver-proposta-${i}` } }));
+      if (!propostas.length) {
+        const novo = botao('', { grava: true, variante: 'prim', desabilitado: !podeCriarProposta(), aoClicar: novaProposta, atributos: { id: 'btn-cenarios-nova-proposta' } });
+        novo.append(icone('plus', true), 'Nova proposta');
+        acoesVazio = [novo];
+      }
       area.append(criar('section', { class: 'vazio vazio-v2' },
         criar('span', { class: 'vazio-ic' }, icone('cenarios')),
-        criar('h2', {}, 'Nenhuma proposta selecionada'),
-        criar('p', {}, 'Uma proposta copia o cenário atual, muda só as regras que você escolher e mostra o impacto em reais e em percentual.'),
+        criar('h2', {}, propostas.length ? 'Você está no cenário atual' : 'Nenhuma proposta ainda'),
+        criar('p', {}, propostas.length ? 'O impacto aparece com uma proposta escolhida.' : 'Uma proposta copia o cenário atual, muda só as regras que você escolher e mostra o impacto em reais e em percentual.'),
         criar('div', { class: 'acoes' }, acoesVazio)));
       area.append(criar('p', { class: 'small muted', id: 'parametros-estudo' }, textoParametros(d.carreira)), acoesSimples(botaoParametros()));
       // Mesmo sem proposta, o cenário atual tem resumo e tabela por componente.
       area.append(criar('section', { class: 'cartao cartao-v2', 'aria-labelledby': 'h-custo-atual' },
-        criar('div', { class: 'cartao-titulo' }, criar('h2', { id: 'h-custo-atual' }, 'Custo do cenário atual por exercício'), criar('span', { class: 'muted small' }, 'R$')),
+        criar('div', { class: 'cartao-titulo' }, comAjuda(criar('h2', { id: 'h-custo-atual' }, 'Custo do cenário atual por exercício'), 'exercicio'), criar('span', { class: 'muted small' }, 'R$')),
         tabelaResumo(res, d, mem, { legenda: `Custo do cenário atual por exercício, em R$` })));
       area.append(blocoInativosAParte(res, d, mem));
       area.append(blocoLrfCenarios(res));
@@ -126,30 +134,29 @@ export async function telaCenarios(container, ctx) {
 
     const alteradas = regrasAlteradas(d.carreira.cenarios.find((c) => c.papel === 'atual'), d.carreira.cenarios[sel.b]);
     const bEditar = linkRota('', '#/carreiras', { class: 'btn btn-prim', id: 'link-editar-regras' });
-    bEditar.append(icone('carreiras', true), 'Editar regras desta proposta');
-    bEditar.addEventListener('click', () => { escolher(sel.a, sel.b, 'estrutura'); });
+    bEditar.append(icone('carreiras', true), `${podeEditar() ? 'Editar' : 'Ver'} regras desta proposta`);
+    bEditar.addEventListener('click', () => { escolherCadastro(sel.a, sel.b, 'estrutura'); });
     const bDup = botao('Duplicar esta proposta', { grava: true, desabilitado: !podeCriarProposta(), aoClicar: () => { if (criarProposta({ origemId: d.proposta.id })) irCarreiras(); }, atributos: { id: 'btn-duplicar-cenario' } });
     area.append(
       criar('div', { class: 'comparacao' },
-        criar('article', { class: 'cartao cartao-v2', 'aria-labelledby': 'c-atual' },
-          criar('h2', { id: 'c-atual' }, 'Cenário atual'),
+        criar('article', { class: 'cartao cartao-v2 cartao-cen cartao-cen-0', 'aria-labelledby': 'c-atual' },
+          comAjuda(criar('h2', { id: 'c-atual' }, marcaCenario(d.atual.estilo), 'Cenário atual'), 'atual'),
           criar('p', { class: 'muted small' }, 'Regras vigentes, sem mudança.'),
-          criar('dl', {}, criar('dt', {}, 'Custo no horizonte'), criar('dd', {}, mem(reais(d.totalAtual), { cen: d.atual.id, carr, ex: null, comp: 'total' })),
-            criar('dt', {}, 'Exercícios'), criar('dd', {}, `${res.exercicios[0].ano} a ${res.exercicios[n - 1].ano}`),
-            criar('dt', {}, 'Posição da base'), criar('dd', {}, estudo.estudo.mes_posicao),
-            criar('dt', {}, 'Encargos patronais'), criar('dd', {}, percentual(estudo.estudo.encargos_patronais)),
-            criar('dt', {}, 'Saída anual'), criar('dd', {}, percentual(estudo.estudo.taxa_saida_anual))),
+          criar('dl', {}, criar('dt', {}, `Custo, ${periodo}`), criar('dd', {}, mem(reais(d.totalAtual), { cen: d.atual.id, carr, ex: null, comp: 'total' })),
+            criar('dt', {}, 'Posição da base', ajuda('posicaobase')), criar('dd', {}, estudo.estudo.mes_posicao),
+            criar('dt', {}, 'Encargos patronais', ajuda('encargos')), criar('dd', {}, percentual(estudo.estudo.encargos_patronais)),
+            criar('dt', {}, 'Saída anual', ajuda('saida')), criar('dd', {}, percentual(estudo.estudo.taxa_saida_anual))),
           criar('div', { class: 'acoes' }, botaoParametros())),
-        criar('article', { class: 'cartao cartao-v2 cartao-destaque', 'aria-labelledby': 'c-proposta' },
-          criar('h2', { id: 'c-proposta' }, d.proposta.nome),
+        criar('article', { class: `cartao cartao-v2 cartao-cen cartao-cen-${d.proposta.estilo}`, 'aria-labelledby': 'c-proposta' },
+          comAjuda(criar('h2', { id: 'c-proposta' }, marcaCenario(d.proposta.estilo), d.proposta.nome), 'proposta'),
           criar('p', { class: 'muted small' }, `Vigência ${d.inicioVigencia ?? '-'} · copiada do cenário atual.`),
-          criar('dl', {}, criar('dt', {}, 'Custo no horizonte'), criar('dd', {}, mem(reais(d.totalProp), { cen: d.proposta.id, carr, ex: null, comp: 'total' })),
-            criar('dt', {}, 'Impacto acumulado'), criar('dd', {}, mem(comSinal(d.impTotal), { medida: 'impacto', cen: d.proposta.id, carr, ex: null }), ' (', mem(percentual(d.pctTotal), { medida: 'pct', cen: d.proposta.id, carr, ex: null }), ')')),
+          criar('dl', {}, criar('dt', {}, `Custo, ${periodo}`), criar('dd', {}, mem(reais(d.totalProp), { cen: d.proposta.id, carr, ex: null, comp: 'total' })),
+            criar('dt', {}, `Impacto, ${periodo}`, ajuda('impacto')), criar('dd', {}, mem(comSinal(d.impTotal), { medida: 'impacto', cen: d.proposta.id, carr, ex: null }), ' (', mem(percentual(d.pctTotal), { medida: 'pct', cen: d.proposta.id, carr, ex: null }), ')')),
           criar('div', { class: 'regras-alteradas' }, criar('strong', {}, 'Regras alteradas'),
-            alteradas.length ? criar('ul', {}, alteradas.map((a) => criar('li', {}, a))) : criar('p', { class: 'small muted' }, 'Nenhuma regra alterada ainda: a proposta é igual ao cenário atual.')),
+            alteradas.length ? criar('ul', {}, alteradas.map((a) => criar('li', {}, a))) : criar('p', { class: 'small muted' }, 'Nenhuma regra alterada ainda.')),
           criar('div', { class: 'acoes' }, bEditar, bDup))),
       criar('section', { class: 'cartao cartao-v2', 'aria-labelledby': 'h-impacto' },
-        criar('div', { class: 'cartao-titulo' }, criar('h2', { id: 'h-impacto' }, 'Impacto por exercício'), criar('span', { class: 'muted small' }, 'R$')),
+        criar('div', { class: 'cartao-titulo' }, comAjuda(criar('h2', { id: 'h-impacto' }, 'Impacto por exercício'), 'exercicio'), criar('span', { class: 'muted small' }, 'R$')),
         tabelaResumo(res, d, mem, { legenda: `Impacto da ${d.proposta.nome} por exercício, em R$` })),
       blocoInativosAParte(res, d, mem),
       blocoLrfCenarios(res),
@@ -172,7 +179,7 @@ export async function telaCenarios(container, ctx) {
     const linhas = atual.map((x, i) => (prop ? [String(x.ano), reaisMedio(x.valor), reaisMedio(prop[i].valor)] : [String(x.ano), reaisMedio(x.valor)]));
     const colunas = [{ texto: 'Exercício' }, { texto: 'Atual', num: true }, ...(prop ? [{ texto: d.proposta.nome, num: true }] : [])];
     return criar('section', { class: 'cartao cartao-v2', id: 'custo-medio', 'aria-labelledby': 'h-custo-medio' },
-      criar('div', { class: 'cartao-titulo' }, criar('h2', { id: 'h-custo-medio' }, estado.estudo.estudo.inativos?.ativo ? 'Custo médio por servidor-mês (ativos)' : 'Custo médio por servidor-mês'), criar('span', { class: 'muted small' }, 'R$')),
+      criar('div', { class: 'cartao-titulo' }, comAjuda(criar('h2', { id: 'h-custo-medio' }, estado.estudo.estudo.inativos?.ativo ? 'Custo médio por servidor-mês (ativos)' : 'Custo médio por servidor-mês'), 'servidormes'), criar('span', { class: 'muted small' }, 'R$')),
       criar('p', {}, ...frase),
       criar('details', { class: 'recolhida', id: 'tabela-custo-medio' },
         criar('summary', {}, criar('span', {}, 'Ver a tabela de custo médio'), icone('baixo', true)),

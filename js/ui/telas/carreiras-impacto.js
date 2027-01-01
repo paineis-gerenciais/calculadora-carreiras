@@ -7,6 +7,8 @@ import { aceitarCusto, custoAlto, custoJaAceito, textoDoAviso } from '../custo-c
 import { assinar, calcular, cancelarCalculo, estado, resultadoAtual } from '../estado.js';
 import { percentual } from '../formatar.js';
 import { assinarSelecao, normalizarSelecao, sel } from '../selecao.js';
+import { mudancaDoPeriodo, somando } from '../periodo.js';
+import { linkRota } from '../dom.js';
 import { carreirasSemBase } from './calculo-ui.js';
 import { comSinal, dadosDoCenario } from './resultado-v2.js';
 
@@ -17,6 +19,10 @@ export function faixaImpacto(no) {
   let aviso = null; // estimativa de custo alto à espera de "Calcular assim mesmo" ou "Cancelar"
   // Região ao vivo permanente: só o conteúdo muda a cada estado (um nó criado já com o texto final nem sempre é anunciado).
   no.setAttribute('aria-live', 'polite');
+  // A reserva de rolagem acompanha a altura real da faixa (texto, período, erro ou aviso de custo mudam a altura).
+  const raizCss = document.documentElement.style;
+  const medida = new ResizeObserver(() => { raizCss.setProperty('--altura-faixa', `${Math.ceil(no.querySelector('.impacto-faixa')?.getBoundingClientRect().height ?? 0)}px`); });
+  medida.observe(no);
 
   const iniciar = async () => {
     aviso = null;
@@ -26,6 +32,8 @@ export function faixaImpacto(no) {
     try { await calcular({ forcar: true }); } catch (e) { falha = e?.cancelado ? 'O cálculo foi cancelado.' : (e?.erros?.[0]?.mensagem ?? 'Erro inesperado no cálculo.'); }
     calculando = false;
     desenhar();
+    // o botão foi recriado: o foco volta a ele sem rolar a página (CA-11)
+    if (!document.activeElement || document.activeElement === document.body) no.querySelector('#btn-atualizar-impacto')?.focus({ preventScroll: true });
   };
 
   const impactoDoUltimoCalculo = () => {
@@ -34,7 +42,7 @@ export function faixaImpacto(no) {
     try {
       const d = dadosDoCenario(r.dados);
       if (!d.proposta) return null;
-      return { texto: comSinal(d.impTotal), pct: percentual(d.pctTotal), velho: r.desatualizado };
+      return { texto: comSinal(d.impTotal), pct: d.pctTotal === 'n/d' ? 'percentual não se aplica' : percentual(d.pctTotal), velho: r.desatualizado, periodo: somando(r.dados) };
     } catch {
       return null; // proposta criada depois do último cálculo
     }
@@ -52,13 +60,21 @@ export function faixaImpacto(no) {
       class: 'impacto-faixa', role: 'region', 'aria-label': 'Impacto da proposta',
       'data-velho': imp?.velho ? 'true' : null, 'data-estado': calculando ? 'carregando' : aviso ? 'aviso' : falha ? 'erro' : imp ? 'ok' : 'novo',
     });
+    const mudou = imp && !imp.velho && !calculando ? mudancaDoPeriodo(estado.periodo) : null;
+    if (mudou) faixaNo.dataset.periodo = 'mudou';
     const rot = (t) => criar('span', { class: 'rot' }, t);
     let corpo;
     if (calculando) corpo = [rot('Impacto da proposta'), criar('br'), criar('strong', {}, 'Calculando…')];
     else if (aviso) corpo = [rot('Impacto da proposta'), criar('br'), criar('span', { class: 'impacto-aviso', role: 'alert', id: 'impacto-aviso-custo' }, ...textoDoAviso(aviso))];
     else if (falha) corpo = [rot('Impacto da proposta'), criar('br'), criar('span', { role: 'alert' }, criar('strong', {}, 'Não foi possível calcular.'), ' ', rot(falha))];
     else if (imp) {
-      corpo = [rot('Impacto da proposta (último cálculo)'), criar('br'), criar('strong', { id: 'impacto-valor' }, imp.texto), ' ', rot(`(${imp.pct})`)];
+      corpo = [rot(`Impacto da proposta, ${imp.periodo}`), criar('br'), criar('strong', { id: 'impacto-valor' }, imp.texto), ' ', rot(`(${imp.pct})`)];
+      if (mudou) {
+        corpo.push(criar('br'), criar('span', { class: 'rot rot-velho', id: 'impacto-periodo' },
+          `O período mudou: era ${mudou.antes} e agora é ${mudou.depois}. `,
+          mudou.motivo ? criar('span', { class: 'impacto-motivo' }, `Motivo: ${mudou.motivo}. `) : null,
+          linkRota('Ver no Painel', '#/painel', { class: 'link-sobre-cor' })));
+      }
       if (imp.velho) corpo.push(criar('br'), criar('span', { class: 'rot rot-velho', id: 'impacto-velho' }, 'desatualizado: clique em Atualizar'));
     } else corpo = [rot('Impacto da proposta'), criar('br'), criar('strong', {}, 'Ainda não calculado')];
     faixaNo.append(criar('div', {}, ...corpo), criar('span', { class: 'esp' }));
@@ -88,8 +104,8 @@ export function faixaImpacto(no) {
   desenhar();
   const pararEstado = assinar((tipo) => {
     if (tipo === 'estudo') aviso = null; // o estudo mudou: a estimativa deixou de valer
-    if (tipo === 'estudo' || tipo === 'resultado') desenhar();
+    if (tipo === 'estudo' || tipo === 'resultado' || tipo === 'periodo') desenhar();
   });
   const pararSelecao = assinarSelecao(desenhar);
-  return () => { pararEstado(); pararSelecao(); no.removeAttribute('aria-live'); };
+  return () => { pararEstado(); pararSelecao(); no.removeAttribute('aria-live'); medida.disconnect(); raizCss.removeProperty('--altura-faixa'); };
 }

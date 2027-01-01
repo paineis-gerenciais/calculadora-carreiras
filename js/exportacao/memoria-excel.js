@@ -94,14 +94,47 @@ function m5(m, r) {
     [24, 11, 26, 18, 18, 14, 14, 8, 18, 16, 16, 16, 16, 18, 16, 12, 34, 26, 20], r.linhasAviso ? [[r.linhasAviso]] : []);
 }
 
-const FORMULAS_COMP = [['Vencimentos', 'VEN = arred( q_t × E )'], ['Parcelas', 'PAR = PAR_pct + PAR_fixa'], ['13º salário', 'D13 (ver M7)'], ['1/3 de férias', 'FER = arred( RB × f_k / 3 )'], ['Encargos', 'ENC = ENC_base + ENC_13 + ENC_fer']];
+/**
+ * Colunas da aba M6 (especificação da memória, 8.2): `[título, largura, fórmula escrita com o ponto de arredondamento, célula]`.
+ * `x` = mês da linha; `i` = insumos do mês (`insumosDoMes`), ausente só se o mês não veio do rastreio. Os cinco componentes mantêm o nome.
+ */
+const COL_M6 = (extras) => {
+  const din = (c) => (x, i) => (i ? R(i[c]) : '');
+  const num = (c) => (x, i) => (i ? N6(i[c]) : '');
+  return [
+    ['q_t (servidores esperados)', 18, 'q_t = Q × r^(t−1)', num('q')],
+    ['E (valor médio esperado, R$)', 20, 'E = soma de w × V nas posições', num('E')],
+    ['Vencimentos (VEN)', 18, 'VEN = arred( q_t × E ) [P1]', (x) => R(x.vencimento ?? 0)],
+    ['pct_t (%)', 12, 'pct_t = soma dos percentuais do mês', num('pct')],
+    ['PAR_pct', 16, 'PAR_pct = arred( q_t × pct_t × E ) [P2]', din('PAR_pct')],
+    ['fixa_m (por servidor, R$)', 18, 'parcela fixa da linha no mês', din('fixa')],
+    ['PAR_fixa', 16, 'PAR_fixa = arred( q_t × fixa_m ) [P3]', din('PAR_fixa')],
+    ...(extras.vpni ? [['PAR_vpni', 16, 'PAR_vpni = arred( q_t × VPNI esperada )', din('PAR_vpni')]] : []),
+    ...(extras.inc ? [['PAR_inc', 16, 'PAR_inc = arred( q_t × valor incorporado corrigido )', din('PAR_inc')]] : []),
+    ['Parcelas', 16, `PAR = PAR_pct + PAR_fixa${extras.vpni ? ' + PAR_vpni' : ''}${extras.inc ? ' + PAR_inc' : ''}`, (x) => R(x.parcelas ?? 0)],
+    ['RB (remuneração-base)', 20, 'RB = VEN + parcelas que integram a remuneração', din('RB')],
+    ['k (mês do ano)', 12, 'k = 1 a 12', (x, i) => (i ? INT(i.k) : '')],
+    ['13º salário (D13)', 18, 'D13 (conta em M7) [P5]', (x) => R(x.decimo_terceiro ?? 0)],
+    ['f_k', 12, 'fração do 1/3 de férias paga no mês k', num('f')],
+    ['1/3 de férias (FER)', 18, 'FER = arred( RB × f_k / 3 ) [P6]', (x) => R(x.terco_ferias ?? 0)],
+    ['ENC_base', 16, 'ENC_base = arred( e × (VEN + PAR) ) [P7]', din('ENC_base')],
+    ['ENC_13', 14, 'ENC_13 = arred( e × D13 ) [P8]', din('ENC_13')],
+    ['ENC_fer', 14, 'ENC_fer = arred( e × FER ) [P9]', din('ENC_fer')],
+    ['Encargos', 16, 'ENC = ENC_base + ENC_13 + ENC_fer', (x) => R(x.encargos ?? 0)],
+    ['Total', 20, 'Total = VEN + PAR + D13 + FER + ENC', (x) => R(x.total)],
+    ['Δ (R$, 6 casas)', 16, 'Δ = soma de (valor arredondado − valor exato)', (x, i) => (i && i.delta !== null ? N6(i.delta / 1e9) : '')],
+  ];
+};
 
 function m6(m, r) {
-  const linhas = r.mesAMes.map((x) => [x.cenario, x.carreira, x.codigo, x.mes, INT(x.ex), ...COMP.map((c) => R(x[c] ?? 0)), R(x.total)]);
-  const formulas = ['', '', '', '', '', ...FORMULAS_COMP.map((f) => f[1]), 'Total = VEN + PAR + D13 + FER + ENC'].map((t) => (t ? { texto: t, negrito: false } : ''));
-  return aba(m, 'M6 Mês', 'Camada 6: mês a mês das linhas marcadas e da amostra (R$)', cab('Cenário', 'Carreira', 'Código', 'Mês', 'Exercício', ...NOMES_COMP5, 'Total'),
-    [formulas, ...linhas], [24, 26, 18, 10, 11, 20, 20, 20, 20, 20, 24],
-    [['A primeira linha abaixo do cabeçalho traz a fórmula escrita de cada coluna. A conta com os números dos meses-chave está em "M7 Conta do mês".']]);
+  const tem = (c) => r.mesAMes.some((x) => x.insumos && x.insumos[c] !== 0);
+  const colunas = COL_M6({ vpni: tem('PAR_vpni'), inc: tem('PAR_inc') });
+  const linhas = r.mesAMes.map((x) => [x.cenario, x.carreira, x.codigo, x.mes, INT(x.ex), ...colunas.map((c) => c[3](x, x.insumos))]);
+  const formulas = ['', '', '', '', '', ...colunas.map((c) => ({ texto: c[2], negrito: false }))];
+  return aba(m, 'M6 Mês', 'Camada 6: mês a mês das linhas marcadas e da amostra (R$)', cab('Cenário', 'Carreira', 'Código', 'Mês', 'Exercício', ...colunas.map((c) => c[0])),
+    [formulas, ...linhas], [24, 26, 18, 10, 11, ...colunas.map((c) => c[1])],
+    [['A primeira linha abaixo do cabeçalho traz a fórmula escrita de cada coluna. A conta com os números dos meses-chave está em "M7 Conta do mês".'],
+      ...(r.atrasoContas?.length ? [['Com atraso médio decimal, a linha soma os grupos da aba "M14 Atraso médio": a coluna E fica em branco, porque cada grupo tem a sua posição.']] : [])]);
 }
 
 function passosLinhas(r) {
@@ -187,7 +220,7 @@ function m14(m, r) {
   const linhas = [];
   for (const c of r.atrasoContas) {
     for (const x of c.moedas) {
-      linhas.push([c.carreira, 'Trilha', String(x.trilha), `${x.texto} (2 grupos exatos: ${100 - x.f}% e ${x.f}%)`, String(x.ciclos ?? '')]);
+      linhas.push([c.carreira, 'Trilha', String(x.rotulo ?? x.trilha), `${x.texto} (2 grupos exatos: ${100 - x.f}% e ${x.f}%)`, String(x.ciclos ?? '')]);
     }
     for (const sl of c.subLinhas) linhas.push([c.carreira, `Sub-linha ${sl.numero}`, `peso ${sl.peso}`, Object.entries(sl.atrasos ?? {}).map(([t, v]) => `${t}: atraso ${v}`).join('; '), '']);
   }

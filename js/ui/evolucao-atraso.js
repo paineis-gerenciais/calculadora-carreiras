@@ -11,7 +11,7 @@ export const temAtrasoDecimal = (res) => Boolean(res?.atrasoDecimal?.trajetorias
 /** Frase de explicação (curta) das moedas, com o texto do motor. */
 export function explicacaoAtrasoDecimal(res) {
   if (!temAtrasoDecimal(res)) return '';
-  const moedas = res.atrasoDecimal.moedas.map((m) => `Trilha ${m.trilha}: ${m.texto}`).join('; ');
+  const moedas = res.atrasoDecimal.moedas.map((m) => `Trilha ${m.rotulo ?? m.trilha}: ${m.texto}`).join('; ');
   return `O atraso médio decimal divide o servidor em grupos exatos. ${moedas}. As linhas tracejadas e a tabela mostram cada grupo; a linha cheia do gráfico é a média ponderada, que é o valor esperado usado no resto do simulador.`;
 }
 

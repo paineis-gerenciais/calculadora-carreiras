@@ -20,6 +20,19 @@ export function estiloDoCenario(indice) {
   ][Math.min(indice, 3)];
 }
 
+/**
+ * Cor e marca fixas do cenário nos arquivos (CA-9): o mesmo índice de `estiloDoCenario` (0 = atual, quadrado; 1 = primeira
+ * proposta, círculo), com os valores de `tokens.css`. A marca e a cor sempre acompanham o nome escrito.
+ */
+export function corEMarcaDoCenario(indice) {
+  return [
+    { cor: '#494745', marca: '■' },
+    { cor: '#65266d', marca: '●' },
+    { cor: '#008080', marca: '▲' },
+    { cor: '#b4531a', marca: '◆' },
+  ][Math.min(indice, 3)];
+}
+
 export const COR_COMPONENTE = { vencimento: '--comp-ven', decimo_terceiro: '--comp-13', terco_ferias: '--comp-fer', encargos: '--comp-enc' };
 
 /** Cores das carreiras no gráfico de comparação (tela Comparar). */
@@ -183,7 +196,7 @@ export function nomeTrajetoria(t, varias) {
 export const rotuloPosicao = (p) => `${p.eixo1}-${p.eixo2}`;
 
 /** Evolução individual (degraus da remuneração). `ev`: Evolucao do motor. `rotValor`: "Vencimento da tabela" ou "Valor esperado...". */
-export function specEvolucao(ev, rotValor, ficticio) {
+export function specEvolucao(ev, rotValor, ficticio, cenario = 1) {
   const ad = ev.atrasoDecimal?.trajetorias?.length ? ev.atrasoDecimal : null;
   const n = ev.meses.length;
   const rot = ev.posicaoProvavel.map(rotuloPosicao);
@@ -198,7 +211,8 @@ export function specEvolucao(ev, rotValor, ficticio) {
   const nomeMedia = ad ? 'Média ponderada' : rotValor;
   const alt = ad ? ` Linha cheia: média ponderada dos grupos de atraso; linhas tracejadas: cada grupo.` : '';
   return {
-    tipo: 'degraus', categorias: ev.meses, series: [{ nome: nomeMedia, valores: ev.valorEsperado, largura: ad ? 4 : undefined, estilo: { cor: '--serie-p1', marcador: 'circle', tracejado: [] } }, ...grupos],
+    tipo: 'degraus', categorias: ev.meses, // a série tem a cor e a marca do cenário simulado (CA-9); com atraso decimal os grupos já usam as outras, e a média fica na da proposta
+    series: [{ nome: nomeMedia, valores: ev.valorEsperado, largura: ad ? 4 : undefined, estilo: estiloDoCenario(ad ? 1 : cenario) }, ...grupos],
     divisor: 100, prefixo: 'R$ ', comecaEmZero: false, ...(ad ? { semLegenda: true } : {}), tituloEixo: 'R$ por mês (o eixo não começa em zero)', textoAlternativo: `${textoAlternativo}${alt} O eixo não começa em zero.`, rotulosDegrau,
   };
 }

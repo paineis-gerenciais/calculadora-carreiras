@@ -183,7 +183,7 @@ function agruparErrosDaBase(estudo, erros) {
     semColuna.add(a);
     causas.push({
       codigo: BASE_PRECISA_REIMPORTAR, caminho: `carreiras[${a}].base.colunas`,
-      mensagem: `A base da carreira ${citar(car.nome)} não tem ${falta.length === 1 ? 'a coluna' : 'as colunas'} ${falta.join(', ')}: com mais de uma trilha no mesmo eixo, a base precisa de uma coluna meses_cumpridos_<id> para cada trilha. Importe a planilha da base de novo, na tela Base.`,
+      mensagem: `A base da carreira ${citar(car.nome)} não tem ${falta.length === 1 ? 'a coluna' : 'as colunas'} ${falta.join(', ')}: com mais de uma trilha no mesmo eixo, a base precisa de uma coluna meses_cumpridos_<id> para cada trilha. Importe a planilha da base de novo, na tela Base de servidores.`,
     });
   });
   const grupos = new Map();

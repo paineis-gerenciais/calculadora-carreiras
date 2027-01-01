@@ -1,6 +1,7 @@
 // Estágio probatório (#11), dentro da seção "3. Trilhas" da tela Carreiras: duração, atraso, efeito ao concluir e o modo de cada
 // trilha durante o estágio (livre, adia ou inicia depois). Ligado por uma caixa; desligado = como na v1. Os erros vêm do motor
 // (ESTAGIO_INVALIDO) e aparecem no campo.
+import { comAjuda } from '../ajuda.js';
 import { campo } from '../componentes.js';
 import { criar } from '../dom.js';
 import { campoParaDecimal, decimalParaCampo } from '../formatar.js';
@@ -32,7 +33,7 @@ export function painelEstagio(p, amb) {
   // Cartão como os das trilhas (título de nível 4 e interruptor), dentro de "Mais opções".
   const det = criar('div', { class: 'trilha-cad trilha-estagio', id: 'bloco-estagio', 'data-ligada': String(Boolean(est)) });
   const corpo = det;
-  corpo.append(criar('h4', {}, 'Estágio probatório'));
+  corpo.append(comAjuda(criar('h4', {}, 'Estágio probatório'), 'estagio'));
 
   const liga = campo({
     rotulo: 'A carreira tem estágio probatório', tipo: 'caixa', valor: Boolean(est),
